@@ -184,7 +184,7 @@ So that updates find your installation and your settings. The name on the door i
 
 ## 🛠️ Lend a hand
 
-Found a bug or have an idea? [Open an issue](https://github.com/elbecode-dev/TaskDeck/issues), in English or German. If the bug also happens in the original, its author will be glad to hear about it too.
+Found a bug or have an idea? Drop a line to [christiangit@icloud.com](mailto:christiangit@icloud.com), in English or German. If the bug also happens in the original, its author will be glad to hear about it too.
 
 <details>
 <summary>For developers</summary>

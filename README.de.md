@@ -184,7 +184,7 @@ Damit Updates deine Installation und deine Einstellungen finden. An der Tür ste
 
 ## 🛠️ Mithelfen
 
-Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/elbecode-dev/TaskDeck/issues), auf Deutsch oder Englisch. Tritt der Fehler auch im Original auf, freut man sich dort sicher ebenfalls über Bescheid.
+Fehler gefunden oder eine Idee? Schreib an [christiangit@icloud.com](mailto:christiangit@icloud.com), auf Deutsch oder Englisch. Tritt der Fehler auch im Original auf, freut man sich dort sicher ebenfalls über Bescheid.
 
 Wie man baut und testet, steht in der [englischen Fassung](README.md#%EF%B8%8F-lend-a-hand).
 
