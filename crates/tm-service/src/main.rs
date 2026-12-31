@@ -5,7 +5,7 @@
 //! process so a privileged snapshot cannot become a cross-user data channel.
 //!
 //! Windows runs it under SCM as LocalSystem. Linux runs it as the
-//! `taskman-core.service` system unit, whose `ExecStart` passes `--run`.
+//! `taskdeck-core.service` system unit, whose `ExecStart` passes `--run`.
 
 #![forbid(unsafe_code)]
 
@@ -182,18 +182,18 @@ mod linux_service {
 
     /// Where the service writes its daily log. Root-owned on every mainstream
     /// distribution, so the directory below it can be created and verified.
-    const SERVICE_LOG_DIRECTORY: &str = "/var/log/taskman";
+    const SERVICE_LOG_DIRECTORY: &str = "/var/log/taskdeck";
     /// Daily-rolling file prefix, so a service log is recognisable next to the
     /// GUI's own logs.
-    const SERVICE_LOG_FILE_PREFIX: &str = "taskman-service.log";
+    const SERVICE_LOG_FILE_PREFIX: &str = "taskdeck-service.log";
     /// Exit status for a malformed command line, distinct from the `1` a broker
     /// failure reports so a unit test or a script can tell them apart.
     const EXIT_USAGE: i32 = 2;
 
     const HELP: &str = "\
-TaskMan privileged core service.
+TaskDeck privileged core service.
 
-Usage: taskman-service <command>
+Usage: taskdeck-service <command>
 
 Commands:
   --run            run the broker in the foreground (the unit's ExecStart)
@@ -216,13 +216,13 @@ The environment is not read: every path comes from the build or the manifest.";
             linux_args::Plan::Run { dev } => run_broker(dev),
             linux_args::Plan::Selfcheck => selfcheck(),
             linux_args::Plan::Version => println!(
-                "taskman-service {} (linux core service, protocol {})",
+                "taskdeck-service {} (linux core service, protocol {})",
                 env!("CARGO_PKG_VERSION"),
                 tm_platform::linux_core_service::PROTOCOL_VERSION
             ),
             linux_args::Plan::Help => print!("{}", help()),
             linux_args::Plan::Usage(problem) => {
-                eprintln!("taskman-service: {problem}");
+                eprintln!("taskdeck-service: {problem}");
                 eprintln!();
                 eprint!("{}", help());
                 std::process::exit(EXIT_USAGE);
@@ -265,7 +265,7 @@ The environment is not read: every path comes from the build or the manifest.";
         let result = server::run_service(dev);
         if let Err(error) = &result {
             tracing::error!(%error, "linux core service stopped with an error");
-            eprintln!("taskman-service: {error}");
+            eprintln!("taskdeck-service: {error}");
         }
         // Flush the file appender before the process ends.
         tm_core::logging::shutdown();
@@ -281,7 +281,7 @@ The environment is not read: every path comes from the build or the manifest.";
             Ok(report) => println!("{report}"),
             Err(report) => {
                 println!("{report}");
-                eprintln!("taskman-service self-check failed: see the \"failures\" entries above");
+                eprintln!("taskdeck-service self-check failed: see the \"failures\" entries above");
                 std::process::exit(1);
             }
         }

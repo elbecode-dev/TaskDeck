@@ -70,7 +70,7 @@ use tm_core::error::Result;
 use tm_core::model::*;
 
 /// Best-effort scheduling priority bump for the GUI and root core service on
-/// Linux. Succeeds when running as root (`taskman-service`) or when the user
+/// Linux. Succeeds when running as root (`taskdeck-service`) or when the user
 /// session grants `RLIMIT_NICE` headroom, and fails silently otherwise.
 ///
 /// Deliberately never lowers priority (raises nice) when hidden, because an
@@ -2206,7 +2206,7 @@ enum StatusSource<'a> {
 /// triggering kernel `ptrace_may_access` checks on `smaps_rollup`, `io`,
 /// `environ`, and `fd` listings, while still letting setuid, setgid, and
 /// file-capability binaries (`sudo`, `kwin_wayland`, `gamescope`, `ping`)
-/// route through `taskman-core.service` as before.
+/// route through `taskdeck-core.service` as before.
 fn fd_info(
     pid: u32,
     proc_uid: Option<u32>,

@@ -226,6 +226,8 @@ class FakeHost:
             text = (build.ARCH_PACKAGING / ".SRCINFO").read_text(encoding="utf-8")
         return completed(args, 0, text)
 
+    arch_dir = "/checkout/packaging/arch"
+
     def run(self, args, env=None):
         self.runs.append((args, env))
         return self.ok
@@ -249,7 +251,7 @@ class BuildArchPackageTests(unittest.TestCase):
         version = build.read_version()
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp)
-            makepkg_name = dist / f"taskman-{version}-1-x86_64.pkg.tar.zst"
+            makepkg_name = dist / f"taskdeck-{version}-1-x86_64.pkg.tar.zst"
 
             def run(args, env=None):
                 makepkg_name.write_bytes(b"pkg")
@@ -264,11 +266,14 @@ class BuildArchPackageTests(unittest.TestCase):
             # Renamed so the release file names the distribution.
             self.assertFalse(makepkg_name.exists())
             self.assertTrue(
-                (dist / f"taskman-v{version}-arch-x86_64.pkg.tar.zst").is_file()
+                (dist / f"taskdeck-v{version}-arch-x86_64.pkg.tar.zst").is_file()
             )
+        # A package for other people: generic processor settings, and no list of
+        # this machine's software in .BUILDINFO.
+        config = f"{host.arch_dir}/makepkg-portable.conf"
         self.assertEqual(
             host.runs,
-            [(["--force", "--noconfirm"], None)],
+            [(["--config", config, "--nodeps", "--force", "--noconfirm"], {"PACMAN": "true"})],
         )
 
     @patch.object(build, "log")

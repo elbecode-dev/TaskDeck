@@ -22,11 +22,11 @@ class ReleasePackageNamesTests(unittest.TestCase):
                 distro_packages=True,
             ),
             [
-                "taskman-v0.1.36-arch-x86_64.pkg.tar.zst",
-                "taskman-v0.1.36-debian-ubuntu-x86_64.deb",
-                "taskman-v0.1.36-fedora-x86_64.rpm",
-                "taskman-v0.1.36-debian-ubuntu-arm64.deb",
-                "taskman-v0.1.36-fedora-arm64.rpm",
+                "taskdeck-v0.1.36-arch-x86_64.pkg.tar.zst",
+                "taskdeck-v0.1.36-debian-ubuntu-x86_64.deb",
+                "taskdeck-v0.1.36-fedora-x86_64.rpm",
+                "taskdeck-v0.1.36-debian-ubuntu-arm64.deb",
+                "taskdeck-v0.1.36-fedora-arm64.rpm",
             ],
         )
 
@@ -36,15 +36,15 @@ class ReleasePackageNamesTests(unittest.TestCase):
                 "0.1.36", ["x86_64"], arch_package=False, distro_packages=True
             ),
             [
-                "taskman-v0.1.36-debian-ubuntu-x86_64.deb",
-                "taskman-v0.1.36-fedora-x86_64.rpm",
+                "taskdeck-v0.1.36-debian-ubuntu-x86_64.deb",
+                "taskdeck-v0.1.36-fedora-x86_64.rpm",
             ],
         )
         self.assertEqual(
             build.release_package_names(
                 "0.1.36", ["x86_64"], arch_package=True, distro_packages=False
             ),
-            ["taskman-v0.1.36-arch-x86_64.pkg.tar.zst"],
+            ["taskdeck-v0.1.36-arch-x86_64.pkg.tar.zst"],
         )
 
     def test_a_linux_build_that_was_skipped_expects_no_distro_package(self):
@@ -52,7 +52,7 @@ class ReleasePackageNamesTests(unittest.TestCase):
             build.release_package_names(
                 "0.1.36", [], arch_package=True, distro_packages=True
             ),
-            ["taskman-v0.1.36-arch-x86_64.pkg.tar.zst"],
+            ["taskdeck-v0.1.36-arch-x86_64.pkg.tar.zst"],
         )
 
 

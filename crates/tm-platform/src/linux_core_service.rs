@@ -53,23 +53,23 @@ use tm_core::model::PriorityClass;
 pub const PROTOCOL_VERSION: u32 = 9;
 
 /// Root-owned runtime directory that systemd creates for the service.
-pub const SOCKET_DIR: &str = "/run/taskman";
+pub const SOCKET_DIR: &str = "/run/taskdeck";
 /// The one socket path the service listens on.
-pub const SOCKET_PATH: &str = "/run/taskman/core.sock";
+pub const SOCKET_PATH: &str = "/run/taskdeck/core.sock";
 /// Root-owned manifest written by the installer / package scriptlet.
-pub const MANIFEST_PATH: &str = "/etc/taskman/core-service.json";
-/// Root-owned state directory created by systemd (`StateDirectory=taskman`)
+pub const MANIFEST_PATH: &str = "/etc/taskdeck/core-service.json";
+/// Root-owned state directory created by systemd (`StateDirectory=taskdeck`)
 /// for small persisted broker policy flags.
-pub const STATE_DIR: &str = "/var/lib/taskman";
+pub const STATE_DIR: &str = "/var/lib/taskdeck";
 /// Persisted broker policy file inside [`STATE_DIR`].
-pub const POLICY_PATH: &str = "/var/lib/taskman/service-policy.json";
+pub const POLICY_PATH: &str = "/var/lib/taskdeck/service-policy.json";
 /// Protected install root. The service must never run from a directory a
 /// normal user can write (same invariant as the Windows service).
-pub const INSTALL_ROOT: &str = "/usr/lib/taskman";
+pub const INSTALL_ROOT: &str = "/usr/lib/taskdeck";
 /// Unit name of the system service.
-pub const SERVICE_UNIT: &str = "taskman-core.service";
+pub const SERVICE_UNIT: &str = "taskdeck-core.service";
 /// Binary name installed below [`INSTALL_ROOT`].
-pub const SERVICE_BINARY_NAME: &str = "taskman-service";
+pub const SERVICE_BINARY_NAME: &str = "taskdeck-service";
 
 /// Largest request the broker accepts. Requests name a process or a unit;
 /// 64 KiB is far beyond any legitimate one and bounds the read buffer.
@@ -1187,7 +1187,7 @@ mod tests {
         Manifest {
             protocol: PROTOCOL_VERSION,
             authorized_uids: vec![1000],
-            clients: vec!["/usr/bin/taskman".into()],
+            clients: vec!["/usr/bin/taskdeck".into()],
             allow_user_writable_client: false,
             socket: SOCKET_PATH.into(),
             sensor_cache_ms: 500,
@@ -1206,7 +1206,7 @@ mod tests {
 
     fn protected_image() -> ClientImage {
         ClientImage {
-            path: "/usr/bin/taskman".into(),
+            path: "/usr/bin/taskdeck".into(),
             device: 1,
             inode: 2,
             owner_uid: 0,
@@ -1216,7 +1216,7 @@ mod tests {
 
     fn installed_clients() -> Vec<InstalledClient> {
         vec![InstalledClient {
-            path: "/usr/bin/taskman".into(),
+            path: "/usr/bin/taskdeck".into(),
             device: 1,
             inode: 2,
         }]
@@ -1236,7 +1236,7 @@ mod tests {
     #[test]
     fn manifest_defaults_only_fill_optional_fields() {
         let text = format!(
-            r#"{{"protocol":{PROTOCOL_VERSION},"authorized_uids":[1000],"clients":["/usr/bin/taskman"]}}"#
+            r#"{{"protocol":{PROTOCOL_VERSION},"authorized_uids":[1000],"clients":["/usr/bin/taskdeck"]}}"#
         );
         let manifest = Manifest::parse(&text).expect("parse");
         assert_eq!(manifest.socket, SOCKET_PATH);
@@ -1295,11 +1295,11 @@ mod tests {
     #[test]
     fn client_directory_entries_match_by_prefix_only() {
         let mut manifest = manifest();
-        manifest.clients = vec!["/usr/lib/taskman/".into()];
-        assert!(manifest.allows_client_path("/usr/lib/taskman/taskman"));
-        assert!(!manifest.allows_client_path("/usr/lib/taskman/../bin/taskman"));
-        assert!(!manifest.allows_client_path("/usr/lib/taskman"));
-        assert!(!manifest.allows_client_path("/usr/lib/taskmanx/taskman"));
+        manifest.clients = vec!["/usr/lib/taskdeck/".into()];
+        assert!(manifest.allows_client_path("/usr/lib/taskdeck/taskman"));
+        assert!(!manifest.allows_client_path("/usr/lib/taskdeck/../bin/taskman"));
+        assert!(!manifest.allows_client_path("/usr/lib/taskdeck"));
+        assert!(!manifest.allows_client_path("/usr/lib/taskdeckx/taskman"));
     }
 
     #[test]
@@ -1386,7 +1386,7 @@ mod tests {
         // /proc/<pid>/exe then reads as an installed path while the task runs
         // attacker code. The inode is what settles it.
         let mut aliased = protected_image();
-        aliased.path = "/usr/bin/taskman".into();
+        aliased.path = "/usr/bin/taskdeck".into();
         aliased.device = 7;
         aliased.inode = 8;
         assert_eq!(
@@ -1741,7 +1741,7 @@ mod tests {
     fn protected_paths_are_inside_the_install_root() {
         assert!(is_inside_install_root(Path::new(&protected_service_path())));
         assert!(!is_inside_install_root(Path::new(
-            "/home/user/target/release/taskman-service"
+            "/home/user/target/release/taskdeck-service"
         )));
     }
 

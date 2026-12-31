@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+import gzip
 import io
 import os
 from pathlib import Path
@@ -48,15 +49,55 @@ class DistPackages(unittest.TestCase):
 
     def test_entries_exclude_system_dirs_and_include_payload(self):
         paths = {e.path for e in self.entries}
-        self.assertIn("usr/bin/taskman", paths)
-        self.assertIn("usr/lib/taskman/taskman-service", paths)
-        self.assertIn("usr/lib/systemd/system/taskman-core.service", paths)
-        self.assertIn("etc/taskman/core-service.json", paths)
+        self.assertIn("usr/bin/taskdeck", paths)
+        self.assertIn("usr/lib/taskdeck/taskdeck-service", paths)
+        self.assertIn("usr/lib/systemd/system/taskdeck-core.service", paths)
+        self.assertIn("etc/taskdeck/core-service.json", paths)
         self.assertIn(
             "usr/share/polkit-1/actions/io.github.aufkrawall.taskman.policy", paths
         )
         self.assertNotIn("usr", paths)
         self.assertNotIn("etc", paths)
+
+    def test_new_name_takes_over_from_the_old_package(self):
+        link = next(e for e in self.entries if e.path == "usr/bin/taskman")
+        self.assertEqual((link.kind, link.target), ("link", "taskdeck"))
+        rpm = distpkg.build_rpm(self.entries, "1.2.3", "1", "x86_64", 1_700_000_000)
+        self.assertIn(b"taskdeck-1.2.3-1", rpm[:96])
+        deb = distpkg.build_deb(self.entries, "1.2.3", "1", "amd64", 1_700_000_000)
+        start = deb.index(b"control.tar.gz") + 60
+        control = tarfile.open(fileobj=io.BytesIO(deb[start:]), mode="r:gz")
+        text = control.extractfile("./control").read().decode()
+        self.assertIn("Conflicts: taskman\nReplaces: taskman\n", text)
+
+    def test_the_glibc_requirement_is_what_the_binaries_name(self):
+        def elf(*versions):
+            data = b"\x7fELF" + b"".join(b"GLIBC_" + v + b"\x00" for v in versions)
+            return distpkg.Entry("usr/bin/x", "file", 0o755, data)
+
+        self.assertEqual(distpkg.glibc_floor([elf()]), "2.17")
+        self.assertEqual(distpkg.glibc_floor([elf(b"2.2.5", b"2.17")]), "2.17")
+        self.assertEqual(distpkg.glibc_floor([elf(b"2.9"), elf(b"2.44", b"PRIVATE")]), "2.44")
+        script = distpkg.Entry("usr/x.sh", "file", 0o755, b"#!/bin/sh GLIBC_9.9\x00")
+        self.assertEqual(distpkg.glibc_floor([script]), "2.17")
+
+    def test_a_bare_system_can_take_both_packages(self):
+        # dpkg needs every parent directory in the archive.
+        deb = distpkg.build_deb(self.entries, "1.2.3", "1", "amd64", 1_700_000_000)
+        start = deb.index(b"data.tar.xz") + 60
+        data = tarfile.open(fileobj=io.BytesIO(deb[start:]), mode="r:xz")
+        names = data.getnames()
+        for name in names:
+            parent = name.rpartition("/")[0]
+            self.assertTrue(parent == "." or parent in names, name)
+        # rpm needs every entry, directories too, in the payload, and rpm 6 a
+        # payload digest.
+        rpm = distpkg.build_rpm(self.entries, "1.2.3", "1", "x86_64", 1_700_000_000)
+        payload = rpm[rpm.rindex(b"\x1f\x8b\x08\x00\x00\x00\x00\x00"):]
+        cpio = gzip.decompress(payload)
+        for entry in self.entries:
+            self.assertIn(b"./" + entry.path.encode() + b"\x00", cpio)
+        self.assertIn(hashlib.sha256(payload).hexdigest().encode(), rpm)
 
     def test_deb_layout(self):
         deb = distpkg.build_deb(self.entries, "1.2.3", "1", "amd64", 1_700_000_000)
@@ -73,16 +114,16 @@ class DistPackages(unittest.TestCase):
         self.assertEqual(members["debian-binary"], b"2.0\n")
         ctl = tarfile.open(fileobj=io.BytesIO(members["control.tar.gz"]))
         control = ctl.extractfile("./control").read().decode()
-        self.assertIn("Package: taskman\nVersion: 1.2.3-1\nArchitecture: amd64\n", control)
+        self.assertIn("Package: taskdeck\nVersion: 1.2.3-1\nArchitecture: amd64\n", control)
         self.assertEqual(
-            ctl.extractfile("./conffiles").read(), b"/etc/taskman/core-service.json\n"
+            ctl.extractfile("./conffiles").read(), b"/etc/taskdeck/core-service.json\n"
         )
         postinst = ctl.extractfile("./postinst").read().decode()
         self.assertIn("install-linux.sh --post-install", postinst)
         self.assertEqual(ctl.getmember("./postinst").mode, 0o755)
         data = tarfile.open(fileobj=io.BytesIO(members["data.tar.xz"]))
-        self.assertIn("./usr/bin/taskman", data.getnames())
-        self.assertEqual(data.getmember("./usr/bin/taskman").uname, "root")
+        self.assertIn("./usr/bin/taskdeck", data.getnames())
+        self.assertEqual(data.getmember("./usr/bin/taskdeck").uname, "root")
 
     def test_rpm_structure(self):
         rpm = distpkg.build_rpm(self.entries, "1.2.3", "1", "x86_64", 1_700_000_000)
@@ -103,7 +144,7 @@ class DistPackages(unittest.TestCase):
         sig = rpm[pos:sig_end]
         self.assertIn(hashlib.sha256(main).hexdigest().encode(), sig)
         self.assertIn(hashlib.md5(main + payload).digest(), sig)
-        self.assertIn(b"/usr/lib/taskman/install-linux.sh --post-install", main)
+        self.assertIn(b"/usr/lib/taskdeck/install-linux.sh --post-install", main)
         bsdtar = shutil.which("bsdtar")
         if bsdtar:
             with tempfile.TemporaryDirectory() as tmp:
@@ -112,7 +153,7 @@ class DistPackages(unittest.TestCase):
                 listing = subprocess.run(
                     [bsdtar, "-tf", str(path)], check=True, capture_output=True, text=True
                 ).stdout
-                self.assertIn("./usr/bin/taskman", listing)
+                self.assertIn("./usr/bin/taskdeck", listing)
 
 
 if __name__ == "__main__":

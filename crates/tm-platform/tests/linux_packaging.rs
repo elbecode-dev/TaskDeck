@@ -1,7 +1,7 @@
 //! Packaging contract tests for the Linux code-sampling path.
 //!
 //! The sampler itself is exercised by `linux::code_samples`, but the shipped
-//! `taskman-core.service` decides whether the kernel lets it run at all, and
+//! `taskdeck-core.service` decides whether the kernel lets it run at all, and
 //! nothing else in the tree reads that unit file. Two of its hardening lines
 //! are load-bearing here: `CAP_PERFMON` in `CapabilityBoundingSet` and an
 //! explicit `perf_event_open` in `SystemCallFilter`.
@@ -21,7 +21,7 @@
 //! the `CAP_` prefix optional, and a syscall group that carries the sampling
 //! syscall counts as allowing it.
 //!
-//! What this cannot see is a drop-in under `taskman-core.service.d/`. Such a
+//! What this cannot see is a drop-in under `taskdeck-core.service.d/`. Such a
 //! file is allowed to widen the set, and the pin deliberately stops at the
 //! unit this repository ships.
 //!
@@ -168,9 +168,9 @@ fn perf_event_open_allowed(unit: &str) -> bool {
         .any(|(inverted, token)| !*inverted && covers_perf_event_open(token))
 }
 
-/// The `taskman-core.service` shipped by `packaging/linux/`, compiled in so a
+/// The `taskdeck-core.service` shipped by `packaging/linux/`, compiled in so a
 /// moved file is a build error rather than a test-time panic.
-const CORE_SERVICE_UNIT: &str = include_str!("../../../packaging/linux/taskman-core.service");
+const CORE_SERVICE_UNIT: &str = include_str!("../../../packaging/linux/taskdeck-core.service");
 
 /// Sampling another process needs `CAP_PERFMON`, and the bounding set is what
 /// takes it away even from a root service: a capability dropped there can
@@ -180,7 +180,7 @@ const CORE_SERVICE_UNIT: &str = include_str!("../../../packaging/linux/taskman-c
 fn core_service_keeps_cap_perfmon_for_code_sampling() {
     assert!(
         capability_granted(CORE_SERVICE_UNIT, "CAP_PERFMON"),
-        "packaging/linux/taskman-core.service must list CAP_PERFMON in \
+        "packaging/linux/taskdeck-core.service must list CAP_PERFMON in \
          CapabilityBoundingSet; without it perf_event_open of another process returns EPERM \
          inside the unit however root the broker is"
     );
@@ -193,7 +193,7 @@ fn core_service_keeps_cap_perfmon_for_code_sampling() {
 fn core_service_allows_perf_event_open_for_code_sampling() {
     assert!(
         perf_event_open_allowed(CORE_SERVICE_UNIT),
-        "packaging/linux/taskman-core.service must allow perf_event_open in \
+        "packaging/linux/taskdeck-core.service must allow perf_event_open in \
          SystemCallFilter; @system-service does not carry @debug, so a filter that loses the \
          explicit name kills every sample the unit opens"
     );

@@ -226,7 +226,7 @@ impl Archive {
                 "payload",
                 "no embedded payload found (bad footer magic): this is a bare \
                  taskman-setup build output, not the packaged installer - run \
-                 taskman-v<version>-windows-<arch>-setup.exe from dist/ (or \
+                 taskdeck-v<version>-windows-<arch>-setup.exe from dist/ (or \
                  append the payload with taskman-payload)",
             ));
         }

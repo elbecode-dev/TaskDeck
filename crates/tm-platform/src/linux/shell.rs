@@ -158,8 +158,8 @@ mod tests {
     fn file_path_to_uri_encodes_special_bytes_and_rejects_relative() {
         assert_eq!(file_path_to_uri(Path::new("relative/file")), None);
         assert_eq!(
-            file_path_to_uri(Path::new("/usr/bin/taskman")).as_deref(),
-            Some("file:///usr/bin/taskman")
+            file_path_to_uri(Path::new("/usr/bin/taskdeck")).as_deref(),
+            Some("file:///usr/bin/taskdeck")
         );
         assert_eq!(
             file_path_to_uri(Path::new("/tmp/My App #1%20/bin")).as_deref(),

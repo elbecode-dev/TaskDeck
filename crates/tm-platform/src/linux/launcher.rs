@@ -182,7 +182,11 @@ fn apply(data_home: &Path, system_dirs: &[PathBuf], name: &str) -> Result<bool> 
             .filter(|entry| {
                 entry
                     .lines()
-                    .any(|line| line.starts_with("Exec=") && line.contains("taskman"))
+                    // An entry written before the rename still says `taskman`.
+                    .any(|line| {
+                        line.starts_with("Exec=")
+                            && (line.contains("taskdeck") || line.contains("taskman"))
+                    })
             })
             .and_then(|entry| renamed(entry, &name, Some("edited")))
     };

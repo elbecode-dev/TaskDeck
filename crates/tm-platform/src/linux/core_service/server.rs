@@ -1,6 +1,6 @@
 //! Root-side broker: socket setup, peer authentication and request dispatch.
 //!
-//! Runs only inside `taskman-service` as a systemd system unit. The transport
+//! Runs only inside `taskdeck-service` as a systemd system unit. The transport
 //! contract is [`crate::linux_core_service`]; this module is the implementation
 //! the service binary calls.
 //!
@@ -247,7 +247,7 @@ pub fn run_service(dev: bool) -> Result<(), String> {
     // * `OnDemand`: starts on first `ProcessFileIo` and detaches after 60 s idle.
     // * `WhileRunning`: kept alive by a GUI session lease and detached immediately
     //   on clean exit (or after 60 s if the GUI dies).
-    // * `Always`: persisted in `/var/lib/taskman/service-policy.json` and started
+    // * `Always`: persisted in `/var/lib/taskdeck/service-policy.json` and started
     //   by this maintenance thread right after startup.
     let trace_stop = Arc::clone(&trace_wake);
     let trace_worker = {
@@ -1255,7 +1255,7 @@ fn resolve_client_file(entry: &str, path: &Path) -> Result<Option<InstalledClien
     }))
 }
 
-/// A directory entry in `clients` (`/usr/lib/taskman/`) trusts every protected
+/// A directory entry in `clients` (`/usr/lib/taskdeck/`) trusts every protected
 /// executable installed directly inside it. The trust is still the identity
 /// recorded here, not the path a peer reports.
 fn resolve_client_directory(
@@ -3071,12 +3071,12 @@ mod tests {
 
     #[test]
     fn protected_directories_must_be_root_owned_and_unwritable() {
-        assert!(protected_directory_problem("/run/taskman", Some(0), Some(0o755)).is_none());
-        assert!(protected_directory_problem("/run/taskman", Some(1000), Some(0o755)).is_some());
-        assert!(protected_directory_problem("/run/taskman", Some(0), Some(0o775)).is_some());
-        assert!(protected_directory_problem("/run/taskman", Some(0), Some(0o757)).is_some());
-        assert!(protected_directory_problem("/run/taskman", None, Some(0o755)).is_some());
-        assert!(protected_directory_problem("/run/taskman", Some(0), None).is_some());
+        assert!(protected_directory_problem("/run/taskdeck", Some(0), Some(0o755)).is_none());
+        assert!(protected_directory_problem("/run/taskdeck", Some(1000), Some(0o755)).is_some());
+        assert!(protected_directory_problem("/run/taskdeck", Some(0), Some(0o775)).is_some());
+        assert!(protected_directory_problem("/run/taskdeck", Some(0), Some(0o757)).is_some());
+        assert!(protected_directory_problem("/run/taskdeck", None, Some(0o755)).is_some());
+        assert!(protected_directory_problem("/run/taskdeck", Some(0), None).is_some());
     }
 
     #[test]
@@ -3512,7 +3512,7 @@ mod tests {
     /// Regression for a real install: the client resolution must check the
     /// directory chain ABOVE the client file. Passing the file itself made the
     /// rule answer "is not a directory", and the broker refused every start
-    /// with `manifest client /usr/bin/taskman: /usr/bin/taskman is not a
+    /// with `manifest client /usr/bin/taskdeck: /usr/bin/taskdeck is not a
     /// directory` — the service never came up on a packaged system.
     #[test]
     fn a_client_file_is_judged_through_the_chain_above_it_not_as_a_directory() {

@@ -35,7 +35,7 @@ class PackageSetupTests(unittest.TestCase):
             self.out_dir / self.payload_name,
         ):
             path.write_bytes(b"MZ")
-        self.dest = self.dist / "taskman-v1.2.3-windows-x86_64-setup.exe"
+        self.dest = self.dist / "taskdeck-v1.2.3-windows-x86_64-setup.exe"
         patches = [
             patch.object(build, "ROOT", root),
             patch.object(build, "DIST", self.dist),

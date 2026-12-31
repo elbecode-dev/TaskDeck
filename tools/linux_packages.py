@@ -73,7 +73,7 @@ def load_distpkg():
 
 
 def package_name(version: str, distro: str, arch: str, ext: str) -> str:
-    return f"taskman-v{version}-{distro}-{arch}.{ext}"
+    return f"taskdeck-v{version}-{distro}-{arch}.{ext}"
 
 
 def stage_payload(tmp: pathlib.Path, binary_dir: pathlib.Path) -> pathlib.Path:
@@ -114,7 +114,7 @@ def stage_payload(tmp: pathlib.Path, binary_dir: pathlib.Path) -> pathlib.Path:
 def write_distro_packages(
     distpkg, version: str, arch: str, binary_dir: pathlib.Path, mtime: int
 ) -> bool:
-    """Write `taskman-v<version>-debian-ubuntu-<arch>.deb` and the Fedora rpm."""
+    """Write `taskdeck-v<version>-debian-ubuntu-<arch>.deb` and the Fedora rpm."""
     _target, deb_arch, rpm_arch = TARGETS[arch]
     with tempfile.TemporaryDirectory(prefix=f"taskman-{arch}-") as tmp:
         stage = stage_payload(pathlib.Path(tmp), binary_dir)
@@ -160,19 +160,29 @@ def write_arch_package(version: str) -> bool:
         env = dict(os.environ)
         env.update(
             {
+                # .BUILDINFO would otherwise list the build machine's software.
+                "PACMAN": "true",
                 "PKGDEST": str(pathlib.Path(tmp) / "pkg"),
                 "BUILDDIR": str(pathlib.Path(tmp) / "build"),
                 "SRCDEST": str(pathlib.Path(tmp) / "src"),
             }
         )
         if not subprocess.run(
-            [makepkg, "--force", "--noconfirm", "--noprogressbar"],
+            [
+                makepkg,
+                "--config",
+                str(ROOT / "packaging" / "arch" / "makepkg-portable.conf"),
+                "--nodeps",
+                "--force",
+                "--noconfirm",
+                "--noprogressbar",
+            ],
             cwd=ROOT / "packaging" / "arch",
             env=env,
         ).returncode == 0:
             log("makepkg failed")
             return False
-        built = sorted((pathlib.Path(tmp) / "pkg").glob("taskman-*-x86_64.pkg.tar.*"))
+        built = sorted((pathlib.Path(tmp) / "pkg").glob("taskdeck-*-x86_64.pkg.tar.*"))
         built = [p for p in built if not p.name.endswith(".sig")]
         if not built:
             log("makepkg produced no package")

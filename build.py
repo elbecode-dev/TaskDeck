@@ -22,7 +22,7 @@ and each narrowing switch (`--host-only`, `--windows-only`, `--linux-only`,
 `--no-distro-packages`) drops the completeness requirement with it.
 
 Windows builds produce the self-contained setup installer
-(`dist/taskman-v<version>-windows-<arch>-setup.exe`): a single 100%-Rust
+(`dist/taskdeck-v<version>-windows-<arch>-setup.exe`): a single 100%-Rust
 `taskman-setup.exe` with the application payload embedded and SHA-256 verified
 at install time.
 
@@ -31,13 +31,13 @@ Linux builds produce a self-contained install tarball: `bin/taskman`,
 manifest template, desktop entry, icon, AppStream metadata), so the archive is
 installable by extracting it and running `install-linux.sh`.
 
-The pacman package (`dist/taskman-v<version>-arch-x86_64.pkg.tar.zst`) is built
+The pacman package (`dist/taskdeck-v<version>-arch-x86_64.pkg.tar.zst`) is built
 from `packaging/arch` by `makepkg`, natively on an Arch host and through
 `wsl.exe` in an Arch WSL distro anywhere else.
 
 A glibc Linux build also produces a Debian/Ubuntu package
-(`taskman-v<version>-debian-ubuntu-<arch>.deb`) and a Fedora package
-(`taskman-v<version>-fedora-<arch>.rpm`), written by `tools/distpkg.py` from
+(`taskdeck-v<version>-debian-ubuntu-<arch>.deb`) and a Fedora package
+(`taskdeck-v<version>-fedora-<arch>.rpm`), written by `tools/distpkg.py` from
 the payload `install-linux.sh --packaged` stages. The static musl fallback is
 headless and produces neither. Their scriptlets run
 `install-linux.sh --post-install`, which restarts the core service and
@@ -91,7 +91,7 @@ LINUX_SERVICE_BINARY = "taskman-service"
 LINUX_PAYLOAD_FILES = (
     "install-linux.sh",
     "uninstall-linux.sh",
-    "taskman-core.service",
+    "taskdeck-core.service",
     "core-service.json.in",
     "io.github.aufkrawall.Taskman.desktop",
     "io.github.aufkrawall.Taskman.svg",
@@ -99,6 +99,8 @@ LINUX_PAYLOAD_FILES = (
     "io.github.aufkrawall.taskman.policy",
     "README.md",
 )
+# Picks the right Linux release file for the user's distribution.
+LINUX_INSTALLER = "install-taskdeck.sh"
 # The static musl fallback is headless-only: no `dlopen`, so winit cannot load
 # Wayland/X11 and the GUI does not start on a glibc desktop. An installer, a
 # desktop entry and a unit next to that binary would promise an install the
@@ -965,8 +967,8 @@ def clean_stale_linux_artifacts(version: str, active_flavor: str) -> None:
     on a Linux host or CI, so deleting it would silently downgrade `dist/` to
     the headless artifact. It is reported instead.
     """
-    gnu_base = f"taskman-v{version}-linux-x86_64.tar.gz"
-    musl_base = f"taskman-v{version}-linux-x86_64-musl.tar.gz"
+    gnu_base = f"taskdeck-v{version}-linux-x86_64.tar.gz"
+    musl_base = f"taskdeck-v{version}-linux-x86_64-musl.tar.gz"
     if active_flavor == "gnu":
         stale_base = musl_base
     elif active_flavor == "musl":
@@ -1368,14 +1370,23 @@ def build_arch_package(version: str) -> bool:
     log(f"building the arch package with {host.label}")
     # PKGDEST keeps the package next to the other artifacts instead of littering
     # the packaging directory.
-    if not host.run(["--force", "--noconfirm"]):
+    if not host.run(
+        [
+            "--config",
+            f"{host.arch_dir}/makepkg-portable.conf",
+            "--nodeps",
+            "--force",
+            "--noconfirm",
+        ],
+        {"PACMAN": "true"},
+    ):
         return False
-    # makepkg names it `taskman-<ver>-<rel>-<arch>.pkg.tar.zst`; the release
+    # makepkg names it `taskdeck-<ver>-<rel>-<arch>.pkg.tar.zst`; the release
     # files carry the distribution instead so a user can pick theirs at a glance.
-    built = sorted(DIST.glob(f"taskman-{version}-*-x86_64.pkg.tar.*"))
+    built = sorted(DIST.glob(f"taskdeck-{version}-*-x86_64.pkg.tar.*"))
     built = [p for p in built if not p.name.endswith(".sig")]
     if not built:
-        log(f"makepkg succeeded but no taskman-{version}-*-x86_64.pkg.tar.* is in {DIST}")
+        log(f"makepkg succeeded but no taskdeck-{version}-*-x86_64.pkg.tar.* is in {DIST}")
         return False
     suffix = built[-1].name.split(".pkg.tar", 1)[1]
     dest = DIST / distro_package_name(version, "arch", "x86_64", f"pkg.tar{suffix}")
@@ -1388,8 +1399,8 @@ DISTRO_PACKAGE_RELEASE = "1"
 
 
 def distro_package_name(version: str, distro: str, arch: str, ext: str) -> str:
-    """`taskman-v0.1.34-debian-ubuntu-x86_64.deb`: distro and arch in the name."""
-    return f"taskman-v{version}-{distro}-{arch}.{ext}"
+    """`taskdeck-v0.1.34-debian-ubuntu-x86_64.deb`: distro and arch in the name."""
+    return f"taskdeck-v{version}-{distro}-{arch}.{ext}"
 
 
 def release_package_names(
@@ -1423,20 +1434,21 @@ def release_artifact_names(version: str) -> list[list[str]]:
     available, which is a different (headless) artifact the release still ships.
     """
     names: list[list[str]] = [
-        [f"taskman-v{version}-windows-x86_64.zip"],
-        [f"taskman-v{version}-windows-x86_64-setup.exe"],
-        [f"taskman-v{version}-windows-arm64.zip"],
-        [f"taskman-v{version}-windows-arm64-setup.exe"],
+        [f"taskdeck-v{version}-windows-x86_64.zip"],
+        [f"taskdeck-v{version}-windows-x86_64-setup.exe"],
+        [f"taskdeck-v{version}-windows-arm64.zip"],
+        [f"taskdeck-v{version}-windows-arm64-setup.exe"],
         [
-            f"taskman-v{version}-linux-x86_64.tar.gz",
-            f"taskman-v{version}-linux-x86_64-musl.tar.gz",
+            f"taskdeck-v{version}-linux-x86_64.tar.gz",
+            f"taskdeck-v{version}-linux-x86_64-musl.tar.gz",
         ],
-        [f"taskman-v{version}-linux-arm64.tar.gz"],
+        [f"taskdeck-v{version}-linux-arm64.tar.gz"],
     ]
     for name in release_package_names(
         version, ["x86_64", "arm64"], arch_package=True, distro_packages=True
     ):
         names.append([name])
+    names.append([LINUX_INSTALLER])
     return names
 
 
@@ -1459,15 +1471,13 @@ def write_sidecar(path: Path) -> None:
     sidecar.write_text(f"{digest}  {path.name}\n", encoding="utf-8", newline="\n")
 
 
-def finalize_dist(version: str) -> bool:
-    """Write every `.sha256` sidecar and confirm the release is complete.
+def write_sidecars(version: str) -> None:
+    """Checksum every release file of `version` in `dist/`.
 
-    Sidecars are written last on purpose: the staged manifest carries the
-    install time, so rebuilding the same version changes the package bytes and
-    invalidates every sidecar written before that run.
+    A narrowed run needs them too: the Linux installer refuses a file without.
     """
     DIST.mkdir(exist_ok=True)
-    prefix = f"taskman-v{version}-"
+    prefix = f"taskdeck-v{version}-"
     written = 0
     for path in sorted(DIST.iterdir()):
         if not path.is_file() or path.suffix == ".sha256":
@@ -1478,6 +1488,15 @@ def finalize_dist(version: str) -> bool:
         written += 1
     log(f"wrote {written} .sha256 sidecars into dist/")
 
+
+def finalize_dist(version: str) -> bool:
+    """Write every `.sha256` sidecar and confirm the release is complete.
+
+    Sidecars are written last on purpose: the staged manifest carries the
+    install time, so rebuilding the same version changes the package bytes and
+    invalidates every sidecar written before that run.
+    """
+    write_sidecars(version)
     missing = missing_release_artifacts(version, DIST)
     if missing:
         log(
@@ -1708,7 +1727,7 @@ def package_setup(
     same name: a failed packaging run must not leave a broken artifact, or a
     stale one that looks like the output of this run, behind.
     """
-    dest = DIST / f"taskman-v{version}-{label}-setup.exe"
+    dest = DIST / f"taskdeck-v{version}-{label}-setup.exe"
     # The payload tool and the staging file belong to the HOST build directory,
     # not to `gui_exe`'s: a cross-built installer (Linux host, Windows target)
     # is embedded by the tool the host can run.
@@ -1782,7 +1801,7 @@ def windows_artifact(
         if setup is None:
             return None
         log(f"setup installer ready: {setup}")
-    return f"taskman-v{version}-{label}", files
+    return f"taskdeck-v{version}-{label}", files
 
 
 def audit_scan() -> bool:
@@ -2083,7 +2102,7 @@ def main() -> int:
                             "share/applications/io.github.aufkrawall.Taskman.desktop",
                         )
                     )
-                artifacts.append((f"taskman-v{version}-{host_tag()}", host_files))
+                artifacts.append((f"taskdeck-v{version}-{host_tag()}", host_files))
 
     # Windows ARM64 on a Windows host: the same Visual Studio/SDK installation
     # carries the ARM64 MSVC toolset, so an x86_64 host builds it here. On an
@@ -2146,7 +2165,7 @@ def main() -> int:
                 failures += 1
             else:
                 suffix = "" if flavor == "gnu" else f"-{flavor}"
-                artifacts.append((f"taskman-v{version}-linux-x86_64{suffix}", files))
+                artifacts.append((f"taskdeck-v{version}-linux-x86_64{suffix}", files))
         elif attempted or expect_complete:
             if not attempted:
                 log(
@@ -2164,7 +2183,7 @@ def main() -> int:
             if files is None:
                 failures += 1
             else:
-                artifacts.append((f"taskman-v{version}-linux-arm64", files))
+                artifacts.append((f"taskdeck-v{version}-linux-arm64", files))
         elif attempted or expect_complete:
             if not attempted:
                 log(
@@ -2193,12 +2212,17 @@ def main() -> int:
     if not args.no_package and not args.no_distro_packages:
         if not build_distro_packages(version, linux_distro_exes, profile):
             failures += 1
+    if not args.no_package and linux_requested:
+        DIST.mkdir(exist_ok=True)
+        shutil.copy2(LINUX_PACKAGING / LINUX_INSTALLER, DIST / LINUX_INSTALLER)
 
     # The sidecars are written last and the run refuses to finish while any
     # artifact of the set is missing. This is what a bare `python build.py`
     # means: if it succeeded, `dist/` holds the whole release.
-    if expect_complete and not args.no_package:
-        if not finalize_dist(version):
+    if not args.no_package:
+        if not expect_complete:
+            write_sidecars(version)
+        elif not finalize_dist(version):
             failures += 1
 
     if failures:

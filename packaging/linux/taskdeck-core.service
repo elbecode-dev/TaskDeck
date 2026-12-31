@@ -1,7 +1,7 @@
 # TaskDeck protected core service.
 #
 # The GUI stays an ordinary user process. This unit owns the one socket the
-# product's privileged operations travel over (/run/taskman/core.sock), the
+# product's privileged operations travel over (/run/taskdeck/core.sock), the
 # fixed action allowlist behind it and the root-only evidence an unelevated
 # sampler cannot read. See llm-wiki/linux-core-service.md for the boundary.
 #
@@ -14,11 +14,11 @@ Description=TaskDeck protected core service
 Documentation=https://github.com/elbecode-dev/TaskDeck
 # The manifest is the authorization policy: the broker refuses to listen
 # without it. Starting the unit anyway would only produce a restart loop.
-ConditionPathExists=/etc/taskman/core-service.json
+ConditionPathExists=/etc/taskdeck/core-service.json
 
 [Service]
 Type=simple
-ExecStart=/usr/lib/taskman/taskman-service --run
+ExecStart=/usr/lib/taskdeck/taskdeck-service --run
 Restart=on-failure
 # A crash loop after a bad upgrade must not spin; the broker re-reads the
 # manifest and install paths on every start.
@@ -28,17 +28,17 @@ Group=root
 
 # Root-owned 0755 socket directory, created and removed by systemd itself, so
 # the socket's parent never depends on the installer's tail end running.
-RuntimeDirectory=taskman
+RuntimeDirectory=taskdeck
 RuntimeDirectoryMode=0755
 # The broker keeps a file log, and ProtectSystem=strict below makes /var/log
-# read-only for it. systemd creates and owns /var/log/taskman for the unit, so
+# read-only for it. systemd creates and owns /var/log/taskdeck for the unit, so
 # the logger writes instead of silently degrading to nothing.
-LogsDirectory=taskman
+LogsDirectory=taskdeck
 LogsDirectoryMode=0755
 # Root-owned state directory for small persisted broker policy flags (such as
 # whether the eBPF per-file I/O tracer starts at boot). ProtectSystem=strict
 # still keeps the rest of the filesystem read-only.
-StateDirectory=taskman
+StateDirectory=taskdeck
 StateDirectoryMode=0755
 
 # --- Hardening --------------------------------------------------------------
@@ -55,13 +55,13 @@ StateDirectoryMode=0755
 #                        and sample instruction pointers per process
 #                        (perf_event_open) for the Modules page
 # Everything else is dropped; the protocol has no shell, no file write outside
-# /run/taskman and no generic "call this syscall" operation.
+# /run/taskdeck and no generic "call this syscall" operation.
 CapabilityBoundingSet=CAP_KILL CAP_SYS_NICE CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_SYS_RESOURCE CAP_BPF CAP_PERFMON
 NoNewPrivileges=yes
 # Read-only system tree: the only writable path is the socket directory, which
 # is why the broker cannot be tricked into writing a file anywhere else.
 ProtectSystem=strict
-ReadWritePaths=/run/taskman
+ReadWritePaths=/run/taskdeck
 ProtectHome=read-only
 PrivateTmp=yes
 ProtectKernelTunables=yes
@@ -74,7 +74,7 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 # fail with EPERM inside the broker even though CAP_SYS_NICE is granted — a
 # failure that looks like a permission bug in the action code instead of a unit
 # problem. `systemd-analyze syscall-filter @system-service` (and
-# `systemd-analyze verify taskman-core.service`) confirm the set on an Arch host.
+# `systemd-analyze verify taskdeck-core.service`) confirm the set on an Arch host.
 SystemCallFilter=@system-service bpf perf_event_open setpriority sched_setaffinity sched_getaffinity prlimit64 sched_getscheduler sched_setscheduler ioprio_set ioprio_get ptrace process_vm_readv
 # PrivateDevices= is deliberately NOT set: NVML reads /dev/nvidia* to serve the
 # GPU telemetry the unelevated GUI cannot read itself. RestrictRealtime= is not

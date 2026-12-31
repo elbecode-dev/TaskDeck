@@ -9,7 +9,7 @@
 -->
 <policyconfig>
   <vendor>TaskDeck</vendor>
-  <vendor_url>https://github.com/aufkrawall/taskman</vendor_url>
+  <vendor_url>https://github.com/elbecode-dev/TaskDeck</vendor_url>
   <icon_name>io.github.aufkrawall.Taskman</icon_name>
 
   <action id="io.github.aufkrawall.taskman.manage-processes">

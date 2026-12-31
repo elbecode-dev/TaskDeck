@@ -474,7 +474,7 @@ pub fn cpu_temperature_sensor(hwmon: &Path) -> Option<PathBuf> {
 /// Inspecting `/proc/<pid>/status` (world-readable `0444`, never triggers
 /// `ptrace_may_access`) separates the two so background telemetry respects
 /// unprivileged `PR_SET_DUMPABLE=0` hardening while still letting
-/// `taskman-core.service` serve setuid, setgid, and file-capability programs.
+/// `taskdeck-core.service` serve setuid, setgid, and file-capability programs.
 pub fn status_is_unprivileged_same_uid(status: &str, caller_uid: u32) -> bool {
     let mut uids_ok = false;
     let mut gids_ok = false;

@@ -7,9 +7,9 @@
 <br><br>
 
 ![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-7c5cff?style=flat-square)
-![Plattform: CachyOS und Arch Linux](https://img.shields.io/badge/Gemacht_für-CachyOS_%7C_Arch-0f7c93?style=flat-square)
+![Plattform: Linux](https://img.shields.io/badge/Linux-Arch_%7C_Debian_%7C_Fedora_%7C_openSUSE-0f7c93?style=flat-square)
 ![Gemacht mit Rust und egui](https://img.shields.io/badge/Gemacht_mit-Rust_%2B_egui-cf5a22?style=flat-square)
-![Version 1.0.0](https://img.shields.io/badge/Version-1.0.0-28a745?style=flat-square)
+![Version 1.1.0](https://img.shields.io/badge/Version-1.1.0-28a745?style=flat-square)
 [![Ein Fork von taskman](https://img.shields.io/badge/Fork_von-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
 
 [**Installieren**](#-installieren) · [**Umschauen**](#-ein-kleiner-rundgang) · [**Was ist neu**](#-was-sich-gegenüber-dem-original-geändert-hat) · [**Ist das sicher?**](#-ein-taskmanager-mit-manieren) · [**Fragen**](#-häufig-gefragt)
@@ -18,9 +18,11 @@
 
 ## 👋 Hallo!
 
+<img src="docs/art/pulsi.svg" align="right" width="132" alt="Pulsi, das TaskDeck-Maskottchen: ein kleiner neugieriger Monitor">
+
 Der Lüfter dreht hoch. Die Maus wird zäh. Irgendetwas frisst 6 GB Arbeitsspeicher und hat *nicht* vor, sich vorzustellen.
 
-**TaskDeck zeigt dir, wer es ist, wie viel Hunger es hat, und lässt dich höflich die Tür aufhalten.** Prozesse, Live-Graphen, Autostart, Dienste: alles in einem Fenster, in ruhigen Glasfarben statt als Tabelle von 1998.
+**TaskDeck zeigt dir, wer es ist, wie viel Hunger es hat, und lässt dich höflich die Tür aufhalten.** (Der Kleine rechts ist Pulsi. Pulsi passt auf.) Prozesse, Live-Graphen, Autostart, Dienste: alles in einem Fenster, in ruhigen Glasfarben statt als Tabelle von 1998.
 
 <div align="center">
 <img src="docs/images/de/hero.webp" width="900" alt="Die Seite Prozesse mit Apps und Hintergrundprozessen, links Live-Anzeigen der Geräte und rechts Angaben zur ausgewählten App">
@@ -127,28 +129,33 @@ Die lange Fassung steht im [Änderungsprotokoll](CHANGELOG.md) (auf Englisch).
 
 ## 📦 Installieren
 
-Für CachyOS, Arch und Verwandte.
-
-**Der schnelle Weg:** Hol dir das fertige Paket vom [neuesten Release](https://github.com/elbecode-dev/TaskDeck/releases/latest) und führe im Download-Ordner `sudo pacman -U ./taskman-*.pkg.tar.zst` aus.
-
-**Oder selbst bauen.** Drei Zeilen, dann Zeit für eine Tasse Tee:
+Ein Skript für (fast) jedes Linux. Es findet heraus, was du benutzt, holt die passende Datei vom neuesten Release, prüft sie und installiert sie:
 
 ```sh
-git clone https://github.com/elbecode-dev/TaskDeck.git
-cd TaskDeck/packaging/arch
-makepkg -si
+curl -LO https://github.com/elbecode-dev/TaskDeck/releases/latest/download/install-taskdeck.sh
+bash install-taskdeck.sh
 ```
 
-Danach findest du **TaskDeck** im Anwendungsmenü. Befehl und Paket heißen weiter `taskman`: Ein installiertes Original wird ersetzt, und deine Einstellungen bleiben.
+| Du benutzt | Du bekommst | Ausprobiert auf |
+|---|---|---|
+| CachyOS, Arch, Manjaro, EndeavourOS | pacman-Paket | CachyOS |
+| Debian, Ubuntu, Mint, Pop!_OS | `.deb` | Debian 13, Ubuntu 24.04 |
+| Fedora, openSUSE | `.rpm` | Fedora, openSUSE Tumbleweed |
+| SteamOS, Silverblue, Systeme ohne systemd | eine Kopie nur für dich in `~/.local` | |
+| alles andere mit glibc | das tragbare Archiv | |
+
+Danach findest du **TaskDeck** im Anwendungsmenü. Lieber von Hand? Alle Dateien liegen auf der [Release-Seite](https://github.com/elbecode-dev/TaskDeck/releases/latest), jede mit Prüfsumme. Unter Arch kannst du auch selbst bauen: Repository klonen und in `packaging/arch` `makepkg -si` ausführen.
 
 > [!IMPORTANT]
-> Das Paket schaltet auch einen kleinen Hintergrunddienst ein, `taskman-core`. Er läuft mit Root-Rechten und erledigt die privilegierten Aufgaben, damit nicht ständig nach einem Passwort gefragt wird. Wenn du ihn nicht möchtest: `sudo systemctl disable --now taskman-core`. TaskDeck läuft auch ohne ihn, ein Update schaltet ihn aber wieder ein.
+> Eine Systeminstallation schaltet auch einen kleinen Hintergrunddienst ein, `taskdeck-core`. Er läuft mit Root-Rechten und erledigt die privilegierten Aufgaben, damit nicht ständig nach einem Passwort gefragt wird. Wenn du ihn nicht möchtest: `sudo systemctl disable --now taskdeck-core`. TaskDeck läuft auch ohne ihn, ein Update schaltet ihn aber wieder ein. `bash install-taskdeck.sh --local` installiert ohne ihn.
 
 | Ich möchte … | Dann … |
 |---|---|
-| **aktualisieren** | `git pull`, dann wieder `makepkg -si` |
-| **Tschüss sagen** | `sudo pacman -Rns taskman`. Wir sind nicht böse! |
-| **eine andere Distribution nutzen** | Die Bauskripte des Originals (`build.py`) kennen auch deb und rpm. Die haben wir nicht getestet. |
+| **aktualisieren** | das Skript noch einmal ausführen |
+| **Tschüss sagen** | `bash install-taskdeck.sh --uninstall`. Wir sind nicht böse! |
+| **erst sehen, was passiert** | `--dry-run` anhängen |
+
+**Du kommst von 1.0.0?** Das Paket hieß früher `taskman`. Antworte mit Ja, wenn dein Paketmanager es ersetzen möchte; deine Einstellungen bleiben.
 
 ## 🤝 Ein Taskmanager mit Manieren
 
@@ -171,8 +178,8 @@ Der Windows-Code des Originals ist noch enthalten, aber wir testen und liefern i
 **Wayland?**<br>
 Ja. „Immer im Vordergrund“ und das Merken der Fensterposition sind dort Sache deines Compositors, zum Beispiel als KWin-Fensterregel.
 
-**Warum heißt der Befehl noch `taskman`?**<br>
-Damit Updates deine Installation und deine Einstellungen finden. An der Tür steht TaskDeck.
+**Warum steht irgendwo noch `taskman`?**<br>
+Deine Einstellungen bleiben in `~/.config/taskman`, und `taskman` startet weiterhin TaskDeck, damit nichts von früher kaputtgeht.
 
 ## ⌨️ Für Tastaturmenschen
 

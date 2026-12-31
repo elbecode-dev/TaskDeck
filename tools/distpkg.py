@@ -16,31 +16,36 @@ import hashlib
 import io
 import lzma
 import os
+import re
 import stat
 import struct
 import tarfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 HOMEPAGE = "https://github.com/elbecode-dev/TaskDeck"
 MAINTAINER = "Christian <christiangit@icloud.com>"
 SUMMARY = "Cross-platform task manager and system monitor"
 DESCRIPTION = (
     "TaskDeck is a task manager and system monitor. The package installs the GUI "
-    "and the protected core service (taskman-core.service) that performs "
+    "and the protected core service (taskdeck-core.service) that performs "
     "privileged actions on behalf of authorized desktop users."
 )
 LICENSE = "MIT"
+PACKAGE = "taskdeck"
+# The package was called taskman up to 1.0.0 (and upstream still is).
+LEGACY_PACKAGE = "taskman"
 # Staged directories the package owns. System directories (/usr, /etc, ...)
 # belong to the distribution and must never be listed by this package.
-OWNED_DIRS = ("etc/taskman", "usr/lib/taskman")
+OWNED_DIRS = ("etc/taskdeck", "usr/lib/taskdeck")
 # Files the live system may edit; the package must not clobber them on upgrade.
-CONFIG_FILES = ("etc/taskman/core-service.json",)
-LIB_DIR = "/usr/lib/taskman"
+CONFIG_FILES = ("etc/taskdeck/core-service.json",)
+LIB_DIR = "/usr/lib/taskdeck"
 
 # Libraries the window backend dlopens (see packaging/arch/PKGBUILD): nothing
-# links them, so no automatic dependency generator could find them.
+# links them, so no automatic dependency generator could find them. The C
+# library requirement is read from the binaries instead (see `glibc_floor`).
 DEB_DEPENDS = (
-    "libc6 (>= 2.17)",
+    "libgcc-s1",
     "libx11-6",
     "libx11-xcb1",
     "libxcursor1",
@@ -54,6 +59,7 @@ DEB_DEPENDS = (
 # Sonames instead of package names: Fedora/RHEL/openSUSE split these libraries
 # differently, a soname capability resolves on all of them.
 RPM_REQUIRES = (
+    "libgcc_s.so.1()(64bit)",
     "libX11.so.6()(64bit)",
     "libX11-xcb.so.1()(64bit)",
     "libXcursor.so.1()(64bit)",
@@ -72,7 +78,7 @@ case "$1" in
     # Authorizes the installing user, restarts the core service and relaunches
     # a running GUI so an upgrade takes effect immediately.
     {LIB_DIR}/install-linux.sh --post-install || \\
-      echo "taskman: post-install step failed; run {LIB_DIR}/install-linux.sh --post-install" >&2
+      echo "taskdeck: post-install step failed; run {LIB_DIR}/install-linux.sh --post-install" >&2
     ;;
 esac
 exit 0
@@ -81,8 +87,8 @@ DEB_PRERM = """#!/bin/sh
 set -e
 case "$1" in
   remove|deconfigure)
-    systemctl stop taskman-core.service 2>/dev/null || true
-    systemctl disable taskman-core.service 2>/dev/null || true
+    systemctl stop taskdeck-core.service 2>/dev/null || true
+    systemctl disable taskdeck-core.service 2>/dev/null || true
     ;;
 esac
 exit 0
@@ -95,16 +101,20 @@ case "$1" in
     ;;
 esac
 if [ "$1" = purge ]; then
-  rm -f /etc/taskman/core-service.json.bak
-  rmdir /etc/taskman 2>/dev/null || true
+  rm -f /etc/taskdeck/core-service.json.bak
+  rmdir /etc/taskdeck 2>/dev/null || true
 fi
 exit 0
 """
 RPM_POST = f"""{LIB_DIR}/install-linux.sh --post-install || :
 """
+# rpm erases the obsoleted taskman only after %post, so what it leaves behind
+# can be retired at the end of the transaction only.
+RPM_POSTTRANS = f"""{LIB_DIR}/install-linux.sh --migrate-legacy || :
+"""
 RPM_PREUN = """if [ "$1" -eq 0 ]; then
-  systemctl stop taskman-core.service 2>/dev/null || :
-  systemctl disable taskman-core.service 2>/dev/null || :
+  systemctl stop taskdeck-core.service 2>/dev/null || :
+  systemctl disable taskdeck-core.service 2>/dev/null || :
 fi
 """
 RPM_POSTUN = """systemctl daemon-reload 2>/dev/null || :
@@ -147,6 +157,47 @@ def stage_tree(root: Path) -> list[Entry]:
         raise ValueError(f"staged tree {root} contains no files")
     entries.sort(key=lambda e: e.path)
     return entries
+
+
+# The floor of the release builds (`cargo zigbuild --target ...gnu.2.17`), and
+# the answer for a payload that names no glibc symbol version at all.
+BASE_GLIBC = (2, 17)
+_GLIBC_VERSION = re.compile(rb"GLIBC_(\d+)\.(\d+)(?:\.\d+)?\x00")
+
+
+def glibc_floor(entries: list[Entry]) -> str:
+    """Oldest glibc the staged ELF files start on, e.g. "2.17".
+
+    A build without the cross toolchain links against the build host's glibc.
+    Declaring what the binaries really need makes the package manager refuse an
+    install that could only crash.
+    """
+    floor = BASE_GLIBC
+    for entry in entries:
+        if entry.kind != "file" or not entry.data.startswith(b"\x7fELF"):
+            continue
+        for major, minor in _GLIBC_VERSION.findall(entry.data):
+            floor = max(floor, (int(major), int(minor)))
+    return f"{floor[0]}.{floor[1]}"
+
+
+def with_parent_dirs(entries: list[Entry]) -> list[Entry]:
+    """`entries` plus every directory above them.
+
+    dpkg creates no parents on its own: without them the install fails on a
+    minimal system that has no /usr/share/applications yet.
+    """
+    known = {e.path for e in entries}
+    parents = {
+        path
+        for e in entries
+        for path in (str(p) for p in PurePosixPath(e.path).parents)
+        if path != "." and path not in known
+    }
+    return sorted(
+        [*entries, *(Entry(path, "dir", 0o755) for path in parents)],
+        key=lambda e: e.path,
+    )
 
 
 def installed_size_kib(entries: list[Entry]) -> int:
@@ -203,12 +254,14 @@ def build_deb(
     conffiles = "".join(f"/{c}\n" for c in CONFIG_FILES)
     long_desc = "\n".join(" " + line for line in [DESCRIPTION])
     control = (
-        "Package: taskman\n"
+        f"Package: {PACKAGE}\n"
         f"Version: {version}-{release}\n"
         f"Architecture: {arch}\n"
+        f"Conflicts: {LEGACY_PACKAGE}\n"
+        f"Replaces: {LEGACY_PACKAGE}\n"
         f"Maintainer: {MAINTAINER}\n"
         f"Installed-Size: {installed_size_kib(entries)}\n"
-        f"Depends: {', '.join(DEB_DEPENDS)}\n"
+        f"Depends: {', '.join((f'libc6 (>= {glibc_floor(entries)})', *DEB_DEPENDS))}\n"
         "Section: utils\n"
         "Priority: optional\n"
         f"Homepage: {HOMEPAGE}\n"
@@ -223,7 +276,7 @@ def build_deb(
         Entry("postrm", "file", 0o755, DEB_POSTRM.encode()),
     ]
     control_tar = _tar_gz_or_xz(ctl_entries, mtime, "gz")
-    data_tar = _tar_gz_or_xz(entries, mtime, "xz")
+    data_tar = _tar_gz_or_xz(with_parent_dirs(entries), mtime, "xz")
     return _ar(
         [
             ("debian-binary", b"2.0\n"),
@@ -279,10 +332,11 @@ def _cpio(entries: list[Entry], inodes: dict[str, int], mtime: int) -> bytes:
         out.extend(b"\0" * (-n % 4))
 
     for e in entries:
-        if e.kind == "dir":
-            continue  # rpm creates directories from the header, not the payload
+        # Directories too: rpm fails with "Missing file(s)" on a header entry
+        # the payload does not carry.
         data = e.data if e.kind == "file" else e.target.encode()
-        mode = (stat.S_IFLNK if e.kind == "link" else stat.S_IFREG) | e.mode
+        fmt = {"dir": stat.S_IFDIR, "file": stat.S_IFREG, "link": stat.S_IFLNK}
+        mode = fmt[e.kind] | e.mode
         name = ("./" + e.path).encode() + b"\0"
         out += b"070701" + b"".join(
             f"{v:08x}".encode()
@@ -321,13 +375,14 @@ def build_rpm(
         basenames.append(b)
     ifmt = {"dir": stat.S_IFDIR, "file": stat.S_IFREG, "link": stat.S_IFLNK}
     n = len(ents)
-    requires = list(RPM_REQUIRES) + [
+    library = list(RPM_REQUIRES) + [f"libc.so.6(GLIBC_{glibc_floor(entries)})(64bit)"]
+    requires = library + [
         "rpmlib(PayloadFilesHavePrefix)",
         "rpmlib(CompressedFileNames)",
     ]
     rpmlib = 0x1000000 | 0x02 | 0x08  # RPMLIB | LESS | EQUAL
-    req_flags = [0] * len(RPM_REQUIRES) + [rpmlib, rpmlib]
-    req_vers = [""] * len(RPM_REQUIRES) + ["4.0-1", "3.0.4-1"]
+    req_flags = [0] * len(library) + [rpmlib, rpmlib]
+    req_vers = [""] * len(library) + ["4.0-1", "3.0.4-1"]
     total = sum(len(e.data) for e in ents)
     payload_raw = _cpio(ents, inodes, mtime)
     payload = gzip.compress(payload_raw, compresslevel=9, mtime=0)
@@ -335,13 +390,13 @@ def build_rpm(
     main = _header(
         [
             (100, STRING_ARRAY, ["C"]),
-            (1000, STRING, "taskman"),
+            (1000, STRING, PACKAGE),
             (1001, STRING, version),
             (1002, STRING, release),
             (1004, I18NSTRING, SUMMARY),
             (1005, I18NSTRING, DESCRIPTION),
             (1006, INT32, [mtime]),
-            (1007, STRING, "taskman-build"),
+            (1007, STRING, f"{PACKAGE}-build"),
             (1009, INT32, [total]),
             (1014, STRING, LICENSE),
             (1016, I18NSTRING, "Applications/System"),
@@ -360,7 +415,7 @@ def build_rpm(
             (1039, STRING_ARRAY, ["root"] * n),
             (1040, STRING_ARRAY, ["root"] * n),
             (1045, INT32, [0xFFFFFFFF] * n),
-            (1047, STRING_ARRAY, ["taskman", f"taskman({arch})"]),
+            (1047, STRING_ARRAY, [PACKAGE, f"{PACKAGE}({arch})"]),
             (1048, INT32, req_flags),
             (1049, STRING_ARRAY, requires),
             (1050, STRING_ARRAY, req_vers),
@@ -371,15 +426,24 @@ def build_rpm(
             (1095, INT32, [1] * n),
             (1096, INT32, [inodes[e.path] for e in ents]),
             (1097, STRING_ARRAY, [""] * n),
+            (1090, STRING_ARRAY, [LEGACY_PACKAGE]),  # obsoletes, any version
             (1112, INT32, [8, 8]),
             (1113, STRING_ARRAY, [f"{version}-{release}"] * 2),
+            (1114, INT32, [0]),
+            (1115, STRING_ARRAY, [""]),
             (1116, INT32, dirindex),
             (1117, STRING_ARRAY, basenames),
             (1118, STRING_ARRAY, dirnames),
             (1124, STRING, "cpio"),
             (1125, STRING, "gzip"),
             (1126, STRING, "9"),
+            (1152, STRING, RPM_POSTTRANS),
+            (1154, STRING, "/bin/sh"),
             (5011, INT32, [8]),  # file digest algorithm: SHA-256
+            # Without a payload digest rpm 6 refuses the package ("no digest").
+            (5092, STRING_ARRAY, [hashlib.sha256(payload).hexdigest()]),
+            (5093, INT32, [8]),
+            (5097, STRING_ARRAY, [hashlib.sha256(payload_raw).hexdigest()]),
         ],
         63,
     )
@@ -394,7 +458,7 @@ def build_rpm(
     )
     sig += b"\0" * (-len(sig) % 8)
     lead = struct.pack(">IBBhh", 0xEDABEEDB, 3, 0, 0, 1 if arch == "x86_64" else 12)
-    lead += f"taskman-{version}-{release}".encode().ljust(66, b"\0")
+    lead += f"{PACKAGE}-{version}-{release}".encode().ljust(66, b"\0")
     lead += struct.pack(">hh", 1, 5) + b"\0" * 16
     assert len(lead) == 96
     return lead + sig + main + payload

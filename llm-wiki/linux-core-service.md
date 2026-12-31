@@ -11,7 +11,7 @@ Primary sources:
 - `crates/tm-platform/src/linux/core_service/` (root-side server, GUI-side client)
 - `crates/tm-platform/src/linux/core_service/approval.rs` (what needs polkit)
 - `crates/tm-platform/src/linux/sensors.rs` (sysfs + NVML collection)
-- `crates/tm-service/src/main.rs` (the `taskman-service` binary)
+- `crates/tm-service/src/main.rs` (the `taskdeck-service` binary)
 - `crates/tm-app/src/main.rs` (tray lifecycle), `crates/tm-app/src/tray/`
 - `packaging/linux/`, `build.py`
 
@@ -26,7 +26,7 @@ process showed unavailable I/O, modules, connections and threads.
 
 The Linux core service closes that gap with the same shape:
 
-- `taskman-service` runs as a systemd system unit (`taskman-core.service`) as
+- `taskdeck-service` runs as a systemd system unit (`taskdeck-core.service`) as
   root. It serves one Unix socket, authorizes each peer from kernel-reported
   credentials plus a root-owned manifest, and dispatches a fixed allowlist.
 - The GUI stays unelevated. When a request needs more privilege than the GUI
@@ -45,12 +45,12 @@ The Linux core service closes that gap with the same shape:
 
 ## Trust boundary
 
-1. The socket is `/run/taskman/core.sock` in a root-owned directory; the file
+1. The socket is `/run/taskdeck/core.sock` in a root-owned directory; the file
    is root-owned, mode `0666` (ordinary users must be able to connect), and
    the broker rejects a socket that is writable by a non-root user.
 2. Peer identity is `SO_PEERCRED` — the kernel's pid/uid/gid of the connected
    socket — never a client-sent field.
-3. `/etc/taskman/core-service.json` is a root-owned, not-group/world-writable
+3. `/etc/taskdeck/core-service.json` is a root-owned, not-group/world-writable
    manifest pinning the protocol version, the authorized uids and the
    installed client executables. The service validates it before listening and
    refuses to start when it cannot be proven safe.
@@ -60,7 +60,7 @@ The Linux core service closes that gap with the same shape:
 5. uid 0 is always accepted: it already possesses everything the broker can do.
    Any other uid that is not enrolled is refused before anything about it is looked up,
    without draining its request.
-6. The service binary must live below `/usr/lib/taskman` and be root-owned and
+6. The service binary must live below `/usr/lib/taskdeck` and be root-owned and
    non-writable. A user-writable image is never executed as root.
 
 ## Approval
@@ -109,8 +109,8 @@ authorization decisions are unit-tested there.
   `WireFileIoEntry::idle_ms`), `SyncFileIoTracking` (v8: controls the eBPF
   tracer's lifecycle across `OnDemand` [60 s idle detach], `WhileRunning` [25 s
   GUI session lease, immediate detach on `ReleaseLease`], and `Always`
-  [persisted in `/var/lib/taskman/service-policy.json` via systemd
-  `StateDirectory=taskman` and started by `tm-file-trace` at service boot]),
+  [persisted in `/var/lib/taskdeck/service-policy.json` via systemd
+  `StateDirectory=taskdeck` and started by `tm-file-trace` at service boot]),
   `ProcessCodeSamples`, `ProcessEvidence`,
   `ProcessTelemetry` (batched `/proc/<pid>/io`, `/proc/<pid>/smaps_rollup`, and
   `/proc/<pid>/fd` socket-inode ownership for other-user/root services and
@@ -222,11 +222,11 @@ NVML access lives in `linux/sensors.rs`.
   once with a single explanatory log line, the state becomes `FAILED`, and the
   window stays visible.
 - Install layout (`packaging/linux/install-linux.sh`):
-  - `/usr/bin/taskman` (the GUI)
-  - `/usr/lib/taskman/taskman-service` (root:root 0755) and the two support
+  - `/usr/bin/taskdeck` (the GUI)
+  - `/usr/lib/taskdeck/taskdeck-service` (root:root 0755) and the two support
     files the scriptlet needs: `install-linux.sh` and `core-service.json.in`
-  - `/usr/lib/systemd/system/taskman-core.service`
-  - `/etc/taskman/core-service.json` (root:root 0644) — a pacman `backup`
+  - `/usr/lib/systemd/system/taskdeck-core.service`
+  - `/etc/taskdeck/core-service.json` (root:root 0644) — a pacman `backup`
     file, so an upgrade keeps the live policy instead of replacing it; the
     new placeholder arrives as `.pacnew` and is removed after the merge
   - `/usr/share/applications/io.github.aufkrawall.Taskman.desktop`
@@ -235,10 +235,10 @@ NVML access lives in `linux/sensors.rs`.
     needs no raster size table; `*.png` stays gitignored in this repository)
   - `/usr/share/metainfo/io.github.aufkrawall.Taskman.metainfo.xml`
   - `/usr/share/polkit-1/actions/io.github.aufkrawall.taskman.policy`
-  - `/run/taskman` via the unit's `RuntimeDirectory=`, and `/var/log/taskman`
+  - `/run/taskdeck` via the unit's `RuntimeDirectory=`, and `/var/log/taskdeck`
     via `LogsDirectory=` (the unit runs with `ProtectSystem=strict`, so the
     service cannot create that directory itself)
-- Arch package: `packaging/arch/PKGBUILD` + `taskman.install`. `package()`
+- Arch package: `packaging/arch/PKGBUILD` + `taskdeck.install`. `package()`
   runs the installer into `$pkgdir`, so the package contents and the tarball
   install cannot drift; the `.install` scriptlet refreshes the desktop/icon
   caches and enables the unit. With no known invoker (a root login, a chroot)

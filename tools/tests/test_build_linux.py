@@ -88,10 +88,10 @@ class LinuxBuildToolingTests(unittest.TestCase):
     def test_clean_stale_linux_artifacts_never_deletes_a_gui_capable_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp)
-            gnu = dist / "taskman-v1.2.3-linux-x86_64.tar.gz"
-            gnu_sha = dist / "taskman-v1.2.3-linux-x86_64.tar.gz.sha256"
-            musl = dist / "taskman-v1.2.3-linux-x86_64-musl.tar.gz"
-            musl_sha = dist / "taskman-v1.2.3-linux-x86_64-musl.tar.gz.sha256"
+            gnu = dist / "taskdeck-v1.2.3-linux-x86_64.tar.gz"
+            gnu_sha = dist / "taskdeck-v1.2.3-linux-x86_64.tar.gz.sha256"
+            musl = dist / "taskdeck-v1.2.3-linux-x86_64-musl.tar.gz"
+            musl_sha = dist / "taskdeck-v1.2.3-linux-x86_64-musl.tar.gz.sha256"
 
             for path in (gnu, gnu_sha, musl, musl_sha):
                 path.write_bytes(b"test")

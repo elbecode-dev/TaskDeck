@@ -1,9 +1,9 @@
-pkgbase = taskman
+pkgbase = taskdeck
 	pkgdesc = Cross-platform task manager and system monitor
-	pkgver = 1.0.0
+	pkgver = 1.1.0
 	pkgrel = 1
 	url = https://github.com/elbecode-dev/TaskDeck
-	install = taskman.install
+	install = taskdeck.install
 	arch = x86_64
 	license = MIT
 	makedepends = rust
@@ -15,9 +15,11 @@ pkgbase = taskman
 	depends = libxkbcommon-x11
 	depends = wayland
 	depends = polkit
+	conflicts = taskman
+	replaces = taskman
 	options = !lto
 	options = !debug
 	options = !strip
-	backup = etc/taskman/core-service.json
+	backup = etc/taskdeck/core-service.json
 
-pkgname = taskman
+pkgname = taskdeck

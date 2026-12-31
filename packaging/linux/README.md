@@ -4,22 +4,35 @@ Everything the Linux artifact and the Arch package install, and the one
 installer that owns the layout. The design contract is
 [`llm-wiki/linux-core-service.md`](../../llm-wiki/linux-core-service.md).
 
+Up to 1.0.0 the package, command and unit were called `taskman`. Cargo still
+names the binaries that way (and the archive carries them as `bin/taskman` and
+`bin/taskman-service`); `install-linux.sh` installs them as `taskdeck` and
+`taskdeck-service`, keeps `/usr/bin/taskman` as a link for old menu and
+autostart entries, stops a leftover `taskman-core.service` and carries the
+authorized users over from the old `core-service.json`.
+
+`install-taskdeck.sh` is the end-user entry point: it picks the package for the
+distribution, verifies its `.sha256` and installs it, or installs per user into
+`~/.local` (`--local`, also the default on ostree systems, SteamOS and without
+systemd).
+
 ## What gets installed where
 
 | Path | Mode | Owner | Purpose |
 | --- | --- | --- | --- |
-| `/usr/bin/taskman` | 0755 | root:root | the GUI; runs as an ordinary user |
-| `/usr/lib/taskman/taskman-service` | 0755 | root:root | the protected core service image |
-| `/usr/lib/taskman/install-linux.sh` | 0755 | root:root | this packaging's installer, kept for `--post-install` / `--uninstall` |
-| `/usr/lib/taskman/core-service.json.in` | 0644 | root:root | manifest template the scriptlet renders |
-| `/usr/lib/systemd/system/taskman-core.service` | 0644 | root:root | the system unit |
-| `/etc/taskman/core-service.json` | 0644 | root:root | authorization policy the service validates before it listens |
+| `/usr/bin/taskdeck` | 0755 | root:root | the GUI; runs as an ordinary user |
+| `/usr/bin/taskman` | link | root:root | the command's name up to 1.0.0 |
+| `/usr/lib/taskdeck/taskdeck-service` | 0755 | root:root | the protected core service image |
+| `/usr/lib/taskdeck/install-linux.sh` | 0755 | root:root | this packaging's installer, kept for `--post-install` / `--uninstall` |
+| `/usr/lib/taskdeck/core-service.json.in` | 0644 | root:root | manifest template the scriptlet renders |
+| `/usr/lib/systemd/system/taskdeck-core.service` | 0644 | root:root | the system unit |
+| `/etc/taskdeck/core-service.json` | 0644 | root:root | authorization policy the service validates before it listens |
 | `/usr/share/applications/io.github.aufkrawall.Taskman.desktop` | 0644 | root:root | application menu entry |
 | `/usr/share/icons/hicolor/scalable/apps/io.github.aufkrawall.Taskman.svg` | 0644 | root:root | scalable icon |
 | `/usr/share/metainfo/io.github.aufkrawall.Taskman.metainfo.xml` | 0644 | root:root | AppStream metadata |
 | `/usr/share/polkit-1/actions/io.github.aufkrawall.taskman.policy` | 0644 | root:root | polkit actions the core service asks about |
-| `/run/taskman/core.sock` | 0666 | root:root | socket, created by the service in the unit's `RuntimeDirectory=` |
-| `/var/log/taskman/` | 0755 | root:root | the broker's log directory, created by the unit's `LogsDirectory=` |
+| `/run/taskdeck/core.sock` | 0666 | root:root | socket, created by the service in the unit's `RuntimeDirectory=` |
+| `/var/log/taskdeck/` | 0755 | root:root | the broker's log directory, created by the unit's `LogsDirectory=` |
 
 No PNG is shipped: the icon is vector-only, so every icon theme size is derived
 from the one SVG. `*.png` is gitignored repo-wide, and a generated raster would
@@ -31,7 +44,7 @@ Every Linux artifact ships `bin/taskman-service`, and `build.py` refuses to
 package one without it: an installer that stages a missing broker would leave a
 GUI talking to nothing. The shipped binary is the real service — it serves the
 socket the unit starts it for — and the packaging test (build, `pacman -U`,
-`systemctl is-active`, `taskman-service --selfcheck`) is what proves it.
+`systemctl is-active`, `taskdeck-service --selfcheck`) is what proves it.
 
 The static musl fallback artifact is different on purpose: it has no `dlopen`, so
 winit cannot load Wayland/X11 and the GUI cannot start on a glibc desktop. It
@@ -52,7 +65,7 @@ same artifact is a plain native build, and
 does:
 
 ```sh
-packaging/linux/build-artifact.sh --verify   # writes dist/taskman-v<version>-linux-x86_64.tar.gz
+packaging/linux/build-artifact.sh --verify   # writes dist/taskdeck-v<version>-linux-x86_64.tar.gz
 ```
 
 It refuses to run on a static (musl) target, refuses to package a statically
@@ -67,9 +80,9 @@ interchangeable: both end in the same `install-linux.sh` layout.
 The archives have no top-level directory, so extract into one:
 
 ```sh
-mkdir -p taskman-1.0.0
-tar xzf taskman-v1.0.0-linux-x86_64.tar.gz -C taskman-1.0.0
-sudo taskman-1.0.0/install-linux.sh
+mkdir -p taskdeck-1.1.0
+tar xzf taskdeck-v1.1.0-linux-x86_64.tar.gz -C taskdeck-1.1.0
+sudo taskdeck-1.1.0/install-linux.sh
 ```
 
 The tarball keeps the two binaries under `bin/` and this packaging's files next
@@ -88,9 +101,9 @@ prints the command that authorizes a user, enables and starts the unit.
 
 ## How the service is authorized
 
-`/etc/taskman/core-service.json` is root-owned (0644) and lists:
+`/etc/taskdeck/core-service.json` is root-owned (0644) and lists:
 
-- `protocol` — the wire version (`taskman-service --version` prints the one
+- `protocol` — the wire version (`taskdeck-service --version` prints the one
   this build speaks, `6`); a GUI and a service from different releases fail at
   the handshake instead of misreading each other.
 - `authorized_uids` — the local accounts allowed to connect. The installer
@@ -101,11 +114,11 @@ prints the command that authorizes a user, enables and starts the unit.
   multi-line array is understood; every entry must be a plain decimal uid in
   `1`..`4294967295` (a `-1`, a `0` or a value the service's `Vec<u32>` would
   reject makes the installer treat the file as foreign instead of guessing).
-- `clients` — `/usr/bin/taskman`. The broker resolves the peer's
+- `clients` — `/usr/bin/taskdeck`. The broker resolves the peer's
   `/proc/<pid>/exe` to a device and inode at startup and requires that exact
   root-owned, non-writable image, so an authorized user cannot hand the broker's
   capabilities to a binary they can write.
-- `socket` — `/run/taskman/core.sock`, and `sensor_cache_ms` — 500, the minimum
+- `socket` — `/run/taskdeck/core.sock`, and `sensor_cache_ms` — 500, the minimum
   age of the cached sensor snapshot a burst of GUI requests shares.
 
 The uid list is **replaced instead of extended** in exactly two cases, and the
@@ -116,7 +129,7 @@ installer says so each time:
    above) — the old file is kept as `core-service.json.bak`;
 2. `--uninstall` removed the policy, so the next install starts from scratch.
 
-A package upgrade is not one of them. `/etc/taskman/core-service.json` is in the
+A package upgrade is not one of them. `/etc/taskdeck/core-service.json` is in the
 package's `backup=()`, so pacman leaves the live file alone and writes the
 packaged placeholder beside it as `core-service.json.pacnew`; `--post-install`
 then merges from the live file and deletes that placeholder, so nothing is
@@ -131,16 +144,16 @@ The service runs as root under the unit's hardening (`ProtectSystem=strict`,
 `NoNewPrivileges=yes`, a `CapabilityBoundingSet` of exactly the five
 capabilities the action allowlist needs) and only holds the socket plus an
 in-memory sensor cache. `ProtectSystem=strict` makes `/var/log` read-only, so
-the unit's `LogsDirectory=taskman` is what keeps the broker's file logger from
+the unit's `LogsDirectory=taskdeck` is what keeps the broker's file logger from
 degrading to nothing. Stopping the service costs privilege, not correctness: the
 GUI keeps working and reports the affected columns as unavailable.
 
 ## Checking and removing
 
 ```sh
-systemctl is-active taskman-core.service
-journalctl -u taskman-core.service -n 50
-sudo /usr/lib/taskman/install-linux.sh --uninstall   # or uninstall-linux.sh
+systemctl is-active taskdeck-core.service
+journalctl -u taskdeck-core.service -n 50
+sudo /usr/lib/taskdeck/install-linux.sh --uninstall   # or uninstall-linux.sh
 ```
 
 `--uninstall` stops and disables the unit, refreshes the caches and removes
@@ -166,8 +179,8 @@ cd packaging/arch
 makepkg -si
 ```
 
-`taskman.install` is the scriptlet: `post_install`/`post_upgrade` call
-`/usr/lib/taskman/install-linux.sh --post-install` (systemd reload, enable and
+`taskdeck.install` is the scriptlet: `post_install`/`post_upgrade` call
+`/usr/lib/taskdeck/install-linux.sh --post-install` (systemd reload, enable and
 start, desktop/icon cache refresh, manifest written for the user who ran
 pacman), and `pre_remove` stops and disables the unit before pacman deletes the
 files. The scriptlet cannot fail a transaction. In a chroot, `pacstrap` or
@@ -175,10 +188,10 @@ container install, where systemd is not the running init system, it says so and
 returns without touching the unit. With no invoking user to authorize it warns,
 leaves the unit **disabled** (a unit whose manifest lists no uid would fail on
 every start), and prints
-`/usr/lib/taskman/install-linux.sh --user <name>` plus the `systemctl enable` /
+`/usr/lib/taskdeck/install-linux.sh --user <name>` plus the `systemctl enable` /
 `systemctl start` pair for doing it by hand.
 
-`/etc/taskman/core-service.json` is listed in `backup=`, so pacman leaves a
+`/etc/taskdeck/core-service.json` is listed in `backup=`, so pacman leaves a
 working policy alone and writes the packaged placeholder beside it as `.pacnew`;
 `--post-install` merges from the live file and deletes that placeholder, also
 when it decided the installed policy should stand. `options` carries `!strip`

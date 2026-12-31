@@ -1,7 +1,7 @@
 # Maintainer: Christian <christiangit@icloud.com>
 # Original author of taskman: aufkrawall
 #
-# This PKGBUILD builds taskman from THIS repository checkout, not from a
+# This PKGBUILD builds TaskDeck from THIS repository checkout, not from a
 # tarball source: run makepkg from packaging/arch inside the checkout
 # (`cd packaging/arch && makepkg -si`). It has no `source` array, because the
 # release binaries are compiled from the checkout. Cargo downloads the pinned
@@ -12,8 +12,8 @@
 # description of the layout is exactly how a package and a manual install start
 # to disagree.
 
-pkgname=taskman
-pkgver=1.0.0
+pkgname=taskdeck
+pkgver=1.1.0
 pkgrel=1
 pkgdesc='Cross-platform task manager and system monitor'
 arch=('x86_64')
@@ -37,17 +37,20 @@ depends=('glibc' 'libx11' 'libxcursor' 'libxi' 'libxkbcommon' 'libxkbcommon-x11'
 # official repositories.
 makedepends=('rust')
 # The manifest is the authorization policy: the package ships an unconfigured
-# placeholder and `taskman.install` fills it in for the installing user, so
+# placeholder and `taskdeck.install` fills it in for the installing user, so
 # pacman must keep the live file and hand the placeholder over as `.pacnew`
 # instead of overwriting a working list of authorized uids on every upgrade.
-backup=('etc/taskman/core-service.json')
+backup=('etc/taskdeck/core-service.json')
 # `!lto`: the workspace release profile already decides LTO, and makepkg's LTO
 # flags are C/C++ buildflags. `!debug`: release packaging must not grow a
 # debuginfo tree. `!strip`: the profile deliberately keeps the symbol table
 # (`strip = "debuginfo"`) because crash records must name functions; makepkg's
 # strip would take it away again.
 options=('!lto' '!debug' '!strip')
-install=taskman.install
+install=taskdeck.install
+# The package was called taskman up to 1.0.0.
+conflicts=('taskman')
+replaces=('taskman')
 source=()
 sha256sums=()
 

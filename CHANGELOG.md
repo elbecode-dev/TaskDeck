@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-31
+
+### New
+
+- **More distributions:** Ready-made packages for Debian and Ubuntu (`.deb`), Fedora and openSUSE (`.rpm`) and a portable archive, next to the Arch package.
+- **One installer:** `install-taskdeck.sh` picks the right file for the distribution, checks its SHA-256 and installs it. With `--local` it installs into the home folder, without root and without the core service, which also covers read-only systems such as SteamOS and Fedora Silverblue and systems without systemd.
+- **New icon:** Pulsi, a small monitor with an activity trace for a smile.
+
+### Changed
+
+- **Name on the system:** The package, the command and the service are now `taskdeck` and `taskdeck-core` (before: `taskman`). Installing 1.1.0 replaces the old package after asking, keeps settings and authorized users, and leaves `taskman` behind as a second name for the command, so existing menu and autostart entries keep working. Release files are named `taskdeck-v…`.
+
+### Fixed
+
+- **Packages install on fresh systems:** The `.rpm` could not be installed on openSUSE or current Fedora, and the `.deb` failed where shared folders such as `/usr/share/applications` did not exist yet.
+- **Packages on older systems:** The `.deb` and `.rpm` name the C library version their programs really need, so the package manager refuses instead of installing something that cannot start.
+- **Arch release package:** It is built for any x86-64 processor and no longer carries a list of the software installed on the build machine.
+
 ## 1.0.0 - 2026-12-31
 
 The first release of TaskDeck, a fork of

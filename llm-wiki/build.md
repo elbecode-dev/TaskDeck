@@ -25,11 +25,11 @@ selection use the same host target. Regression: `python tools/tests/test_build_h
    `ziglang` package, and Windows `WinGet`/`Scoop`/`Chocolatey`/Python locations;
    `build_linux` injects `ZIG` and prepends `zig.parent` to `PATH` when invoking
    `cargo zigbuild`; both produce a glibc binary, artifact
-   `taskman-v<version>-linux-x86_64`; the zigbuild path is
+   `taskdeck-v<version>-linux-x86_64`; the zigbuild path is
    pinned to a glibc 2.17 ABI floor for old-LTS compatibility). Without either, the
    self-contained path is used: `x86_64-unknown-linux-musl` std (installed
    through rustup on demand) linked by the bundled `rust-lld` into a static
-   PIE, artifact `taskman-v<version>-linux-x86_64-musl`. That path needs no
+   PIE, artifact `taskdeck-v<version>-linux-x86_64-musl`. That path needs no
    compiler, container or zig, so `python build.py` always produces a Linux
    artifact on a rustup machine. **Static musl has no `dlopen`, so this
    artifact is headless/`--selfcheck` only**: winit cannot load Wayland/X11
@@ -46,8 +46,8 @@ selection use the same host target. Regression: `python tools/tests/test_build_h
    `python tools/tests/test_build_linux.py`.
 3. Packaging into `dist/`: Windows → `.zip` containing the GUI and service
    plus the self-contained setup installer
-   `taskman-v<version>-<platform>-setup.exe` (see `installer.md`); Linux →
-   `.tar.gz`, named `taskman-v<version>-<platform>`. The setup artifact is
+   `taskdeck-v<version>-<platform>-setup.exe` (see `installer.md`); Linux →
+   `.tar.gz`, named `taskdeck-v<version>-<platform>`. The setup artifact is
    built by the same workspace build (`taskman-setup.exe` is linked for the
    artifact's target) and gets its payload appended by the HOST
    `taskman-payload` tool, so `--no-package` also skips it.
@@ -70,19 +70,25 @@ selection use the same host target. Regression: `python tools/tests/test_build_h
    skips it on purpose.
 
 Distribution packages. Besides the pacman package, a glibc Linux build also
-yields `taskman-v<version>-debian-ubuntu-<arch>.deb` and
-`taskman-v<version>-fedora-<arch>.rpm` (`build_distro_packages()`), written by
+yields `taskdeck-v<version>-debian-ubuntu-<arch>.deb` and
+`taskdeck-v<version>-fedora-<arch>.rpm` (`build_distro_packages()`), written by
 `tools/distpkg.py` (pure Python: `build.py` runs on hosts without `dpkg-deb`
-and `rpmbuild`; structure covered by `tools/tests/test_distpkg.py`, but a real
-`apt`/`dnf` install is NOT verified in CI -- open question). The payload is the
+and `rpmbuild`; structure covered by `tools/tests/test_distpkg.py`. CI runs no
+real install). Three rules a package manager enforces and the archive writers
+must keep: the deb carries every parent directory (dpkg creates none), the rpm
+payload carries every header entry including directories, and the rpm has a
+payload digest (rpm 6). Checked by hand on 2026-12-31 in Docker images of
+Debian 13, Ubuntu 24.04, Fedora and openSUSE Tumbleweed, with `systemctl`
+replaced by a stub and `/run/systemd/system` created so the scriptlets run:
+fresh install, upgrade from `taskman` 1.0.0, GUI under Xvfb, uninstall. The payload is the
 tree `install-linux.sh --packaged --root` stages, so the packaging needs a
 POSIX filesystem: a Windows host stages it in a WSL distro instead
 (`tools/linux_packages.py`, which `build.py` calls there -- see
 § Release artifact set). The arch package is renamed to
-`taskman-v<version>-arch-x86_64.pkg.tar.zst`. `--no-distro-packages` skips the
+`taskdeck-v<version>-arch-x86_64.pkg.tar.zst`. `--no-distro-packages` skips the
 deb/rpm; the musl flavor never produces them. Scriptlets of all three call
-`install-linux.sh --post-install`, which restarts `taskman-core.service` and then
-`restart_gui()` relaunches each running `/usr/bin/taskman` as its owner
+`install-linux.sh --post-install`, which restarts `taskdeck-core.service` and then
+`restart_gui()` relaunches each running `/usr/bin/taskdeck` as its owner
 (environment and args copied from `/proc/<pid>`). The rpm declares the
 dlopen'd libraries as soname capabilities, the deb by package name.
 
@@ -95,11 +101,11 @@ left the complete set behind.
 
 | artifact | produced by | needs |
 | --- | --- | --- |
-| `taskman-v<version>-windows-<arch>.zip` + `-setup.exe` | `build.py` | the native build on Windows; `cargo-xwin` on Linux/WSL |
-| `taskman-v<version>-linux-<arch>.tar.gz` | `build.py` | native on Linux/WSL; `cargo-zigbuild` + zig on Windows (musl fallback for x86_64) |
-| `taskman-v<version>-arch-x86_64.pkg.tar.zst` | `makepkg` | an Arch host, or any host that has an Arch WSL distro |
-| `taskman-v<version>-debian-ubuntu-<arch>.deb` | `tools/distpkg.py` | a POSIX filesystem: the host itself on Linux, a WSL distro on Windows |
-| `taskman-v<version>-fedora-<arch>.rpm` | `tools/distpkg.py` | same |
+| `taskdeck-v<version>-windows-<arch>.zip` + `-setup.exe` | `build.py` | the native build on Windows; `cargo-xwin` on Linux/WSL |
+| `taskdeck-v<version>-linux-<arch>.tar.gz` | `build.py` | native on Linux/WSL; `cargo-zigbuild` + zig on Windows (musl fallback for x86_64) |
+| `taskdeck-v<version>-arch-x86_64.pkg.tar.zst` | `makepkg` | an Arch host, or any host that has an Arch WSL distro |
+| `taskdeck-v<version>-debian-ubuntu-<arch>.deb` | `tools/distpkg.py` | a POSIX filesystem: the host itself on Linux, a WSL distro on Windows |
+| `taskdeck-v<version>-fedora-<arch>.rpm` | `tools/distpkg.py` | same |
 
 Every artifact ships a `<artifact>.sha256` sidecar in `sha256sum` format
 (`<hex>  <file name>`), which `sha256sum -c` consumes as-is.
@@ -169,7 +175,7 @@ the agent sandbox only permits writes inside the checkout.
 
 ### Windows x86_64 from a Linux/macOS host
 
-A non-Windows host also produces `taskman-v<version>-windows-x86_64.zip` and
+A non-Windows host also produces `taskdeck-v<version>-windows-x86_64.zip` and
 `...-windows-x86_64-setup.exe` (`build_windows_cross()`, then the same
 `package_setup()` a Windows host uses). Route: `cargo xwin build --target
 x86_64-pc-windows-msvc --workspace`, i.e. `cargo-xwin` supplies the Microsoft
@@ -285,14 +291,23 @@ Both ARM64 artifacts are built by default:
 
 Publish to `elbecode-dev/TaskDeck` (`-R elbecode-dev/TaskDeck`), never to
 `aufkrawall/taskman`; the steps further down are inherited from upstream and
-name its repository. TaskDeck 1.0.0 shipped only the pacman package and its
-`.sha256`. Never upload a package straight from a local `makepkg` run:
+name its repository. TaskDeck ships Linux x86_64 only: build with
+`python3 build.py --linux-only --no-arm64 --allow-missing` and upload the
+`taskdeck-v<version>-*` files, their `.sha256` sidecars and
+`install-taskdeck.sh` (the README downloads it from `releases/latest`, so every
+release must carry it). The installer finds the other files by these names.
+Never upload a package from a plain `makepkg` run:
 
 - A host `makepkg.conf` may set `target-cpu=native` / `-march=native`
-  (CachyOS does). Build with a `--config` file that sources the system one and
-  resets `CFLAGS`, `CXXFLAGS` and `RUSTFLAGS` to plain `x86-64`.
-- `.BUILDINFO` lists every package installed on the build machine. Run with
-  `PACMAN=true ... --nodeps` so the list stays empty, and check it.
+  (CachyOS does). `build.py` passes `--config
+  packaging/arch/makepkg-portable.conf`, which resets `CFLAGS`, `CXXFLAGS` and
+  `RUSTFLAGS` to plain `x86-64`.
+- `.BUILDINFO` lists every package installed on the build machine. `build.py`
+  runs `makepkg` with `PACMAN=true --nodeps` so the list stays empty.
+- The `.deb` and `.rpm` require the newest glibc their binaries name
+  (`glibc_floor` in `tools/distpkg.py`). The floor is 2.17 only when
+  `cargo-zigbuild` or `cross` built them; check the package metadata before
+  publishing.
 
 ### Upstream procedure
 

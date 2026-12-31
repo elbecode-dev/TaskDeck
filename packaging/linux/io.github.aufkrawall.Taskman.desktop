@@ -4,8 +4,8 @@ Type=Application
 Name=TaskDeck
 GenericName=Task Manager
 Comment=Cross-platform task manager and system monitor
-Exec=taskman
-TryExec=taskman
+Exec=taskdeck
+TryExec=taskdeck
 Icon=io.github.aufkrawall.Taskman
 Terminal=false
 Categories=System;Monitor;
@@ -14,5 +14,5 @@ StartupNotify=true
 # Wayland matches the window's app_id (io.github.aufkrawall.Taskman, set by
 # tm-app) against this file's own id; X11 matches WM_CLASS, which egui-winit
 # leaves at the executable's basename. Both paths therefore name the same file.
-StartupWMClass=taskman
+StartupWMClass=taskdeck
 SingleMainWindow=true

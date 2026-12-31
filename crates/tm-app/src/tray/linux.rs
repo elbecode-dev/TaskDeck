@@ -58,7 +58,7 @@ const DBUS_INTERFACE: &str = "org.freedesktop.DBus";
 /// need the pixmap.
 const APP_ICON_NAME: &str = "io.github.aufkrawall.Taskman";
 /// `Id` the spec wants: a short, stable, lowercase name without spaces.
-const ITEM_ID: &str = "taskman";
+const ITEM_ID: &str = "taskdeck";
 /// Category that makes a task manager a background/system service: a host puts
 /// the icon next to the other always-on tools instead of the app launchers.
 const CATEGORY: &str = "SystemServices";

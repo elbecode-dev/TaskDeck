@@ -2,8 +2,11 @@
 
 The program is called **TaskDeck** (`tm_core::APP_NAME`; TRusty Task Man
 up to 0.1.49). Use that name
-in everything a user sees. Files, folders, registry keys, the service, trace
-sessions and packages keep `taskman`/`TaskMan`, because installed copies are
+in everything a user sees. On Linux the package, command, unit and system
+folders are `taskdeck` since 1.1.0; `packaging/linux/install-linux.sh` carries
+old installs over and keeps `/usr/bin/taskman` as a link. Cargo crate and bin
+names, the settings and data folders, the desktop/app ID and polkit action IDs
+keep `taskman`, as does everything on Windows, because installed copies are
 found by those names. The wiki and code comments may say TaskMan for short.
 
 ## Critical workflow

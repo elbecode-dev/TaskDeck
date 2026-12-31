@@ -640,7 +640,7 @@ remain follow-up rather than being simulated in headless tests:
   sockets — QUIC/HTTP-3 included — carry none, so that traffic is not
   attributed. Sockets are joined to processes through `/proc/<pid>/fd`; an
   unprivileged GUI reads its own dumpable processes directly and queries
-  `taskman-core.service` (`ProcessTelemetry`) for root and `PR_SET_DUMPABLE=0`
+  `taskdeck-core.service` (`ProcessTelemetry`) for root and `PR_SET_DUMPABLE=0`
   processes. When the service is absent or refuses, unreadable processes' rows
   stay "—". A socket that opens and closes between two dumps is missed. A full
   answer needs eBPF in the root service. Two things this costs are now stated
@@ -978,7 +978,7 @@ Found by the 2026-10-21 row-vs-total audit and deliberately not changed:
 - Linux per-file accounting (`linux/btf.rs` + `linux/file_trace.rs`, added
   2026-11-27, updated 2026-11-29) uses pure-Rust eBPF `fexit` trampolines on
   `vfs_read`, `vfs_write`, `vfs_readv`, and `vfs_writev` inside
-  `taskman-service` (`CAP_BPF` + `CAP_PERFMON` + `bpf` syscall), walking the
+  `taskdeck-service` (`CAP_BPF` + `CAP_PERFMON` + `bpf` syscall), walking the
   `dentry`/`vfsmount` chain inline on first map insert to emit `PathEvent`
   records (avoiding Linux 6.14+/7.x `filp_close_sync` bypass of `filp_close`). Open limits: requires Linux 5.5+ with
   `/sys/kernel/btf/vmlinux` (5.10+ for `filp_close` `bpf_d_path`); `io_uring`
@@ -992,7 +992,7 @@ Found by the 2026-10-21 row-vs-total audit and deliberately not changed:
   handle's path), see `live_generations`. The 32-byte key and the 1064-byte
   `PathEvent` (parts at `EV_PARTS` = 40) are pinned by instruction-shape tests
   and were accepted by the verifier on the reporter's Linux 7.3 (CachyOS)
-  host on 2026-11-29 (stamped set, no fallback warning); without `taskman-core.service` active,
+  host on 2026-11-29 (stamped set, no fallback warning); without `taskdeck-core.service` active,
   per-file byte counts remain `Unavailable` (`—`). The I/O page's "Last I/O"
   age comes from a `bpf_ktime_get_boot_ns` stamp in `IoVal::last_ns`, so it
   needs Linux 5.8+; on 5.5-5.7 the four programs are reattached without the

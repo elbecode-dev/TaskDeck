@@ -2,7 +2,7 @@
 //!
 //! Procfs (`/proc/<pid>/fd`, `/proc/<pid>/fdinfo`, `/proc/<pid>/io`) exposes
 //! open file paths and process-wide totals, but has no per-file transfer
-//! counters. When `taskman-service` starts with `CAP_BPF` + `CAP_PERFMON` and
+//! counters. When `taskdeck-service` starts with `CAP_BPF` + `CAP_PERFMON` and
 //! `/sys/kernel/btf/vmlinux` is readable, this module attaches BTF `fexit`
 //! trampolines to `vfs_read`, `vfs_write`, `vfs_readv`, and `vfs_writev`. On
 //! the first traced transfer for each

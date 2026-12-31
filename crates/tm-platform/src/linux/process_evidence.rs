@@ -1,7 +1,7 @@
 //! Identity-bracketed Linux process security/hardening evidence from `/proc/<pid>`.
 //!
 //! Shared between the root core service and the unelevated GUI: the GUI calls
-//! this locally for its own processes and asks `taskman-core.service` only when
+//! this locally for its own processes and asks `taskdeck-core.service` only when
 //! root-withheld fields (e.g. `cwd`, `ns`, `oom_score*`, or another user's
 //! `status`) are unavailable.
 
@@ -443,7 +443,7 @@ mod tests {
     use super::*;
 
     const STATUS_TEXT: &str = "\
-Name:\ttaskman-service\n\
+Name:\ttaskdeck-service\n\
 State:\tS (sleeping)\n\
 Uid:\t0\t0\t0\t0\n\
 Gid:\t0\t0\t0\t0\n\
@@ -459,7 +459,7 @@ VmSwap:\t      8 kB\n";
     #[test]
     fn status_text_supplies_identity_and_hardening_fields() {
         let fields = parse_status_fields(STATUS_TEXT);
-        assert_eq!(fields.name.as_deref(), Some("taskman-service"));
+        assert_eq!(fields.name.as_deref(), Some("taskdeck-service"));
         assert_eq!(fields.state.as_deref(), Some("S"));
         assert_eq!(fields.threads, Some(4));
         assert_eq!((fields.uid, fields.euid), (Some(0), Some(0)));
@@ -547,7 +547,7 @@ Max realtime timeout      unlimited            unlimited            us        \n
     #[test]
     fn cgroup_prefers_the_unified_hierarchy() {
         assert_eq!(
-            parse_cgroup("1:name=systemd:/system.slice/taskman-core.service\n0::/system.slice\n")
+            parse_cgroup("1:name=systemd:/system.slice/taskdeck-core.service\n0::/system.slice\n")
                 .as_deref(),
             Some("/system.slice")
         );

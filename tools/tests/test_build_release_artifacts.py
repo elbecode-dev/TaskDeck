@@ -20,20 +20,21 @@ VERSION = "0.1.37"
 def expected_entries() -> list[list[str]]:
     """Every artifact a complete release ships, as accepted name alternatives."""
     return [
-        [f"taskman-v{VERSION}-windows-x86_64.zip"],
-        [f"taskman-v{VERSION}-windows-x86_64-setup.exe"],
-        [f"taskman-v{VERSION}-windows-arm64.zip"],
-        [f"taskman-v{VERSION}-windows-arm64-setup.exe"],
+        [f"taskdeck-v{VERSION}-windows-x86_64.zip"],
+        [f"taskdeck-v{VERSION}-windows-x86_64-setup.exe"],
+        [f"taskdeck-v{VERSION}-windows-arm64.zip"],
+        [f"taskdeck-v{VERSION}-windows-arm64-setup.exe"],
         [
-            f"taskman-v{VERSION}-linux-x86_64.tar.gz",
-            f"taskman-v{VERSION}-linux-x86_64-musl.tar.gz",
+            f"taskdeck-v{VERSION}-linux-x86_64.tar.gz",
+            f"taskdeck-v{VERSION}-linux-x86_64-musl.tar.gz",
         ],
-        [f"taskman-v{VERSION}-linux-arm64.tar.gz"],
-        [f"taskman-v{VERSION}-arch-x86_64.pkg.tar.zst"],
-        [f"taskman-v{VERSION}-debian-ubuntu-x86_64.deb"],
-        [f"taskman-v{VERSION}-fedora-x86_64.rpm"],
-        [f"taskman-v{VERSION}-debian-ubuntu-arm64.deb"],
-        [f"taskman-v{VERSION}-fedora-arm64.rpm"],
+        [f"taskdeck-v{VERSION}-linux-arm64.tar.gz"],
+        [f"taskdeck-v{VERSION}-arch-x86_64.pkg.tar.zst"],
+        [f"taskdeck-v{VERSION}-debian-ubuntu-x86_64.deb"],
+        [f"taskdeck-v{VERSION}-fedora-x86_64.rpm"],
+        [f"taskdeck-v{VERSION}-debian-ubuntu-arm64.deb"],
+        [f"taskdeck-v{VERSION}-fedora-arm64.rpm"],
+        ["install-taskdeck.sh"],
     ]
 
 
@@ -51,7 +52,7 @@ class MissingReleaseArtifactsTests(unittest.TestCase):
 
             missing = build.missing_release_artifacts(VERSION, dist)
 
-            self.assertIn(f"taskman-v{VERSION}-windows-arm64.zip.sha256", missing)
+            self.assertIn(f"taskdeck-v{VERSION}-windows-arm64.zip.sha256", missing)
             # One sidecar per artifact, and nothing else.
             self.assertEqual(len(missing), len(expected_entries()))
             self.assertTrue(all(name.endswith(".sha256") for name in missing))
@@ -64,11 +65,11 @@ class MissingReleaseArtifactsTests(unittest.TestCase):
                     (dist / name).write_bytes(b"artifact")
                     (dist / f"{name}.sha256").write_text("x\n", encoding="utf-8")
 
-            (dist / f"taskman-v{VERSION}-fedora-arm64.rpm").unlink()
+            (dist / f"taskdeck-v{VERSION}-fedora-arm64.rpm").unlink()
 
             self.assertEqual(
                 build.missing_release_artifacts(VERSION, dist),
-                [f"taskman-v{VERSION}-fedora-arm64.rpm"],
+                [f"taskdeck-v{VERSION}-fedora-arm64.rpm"],
             )
 
     def test_a_complete_dist_reports_nothing(self):
@@ -84,8 +85,8 @@ class MissingReleaseArtifactsTests(unittest.TestCase):
     def test_the_musl_tarball_stands_in_for_the_glibc_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp)
-            gnu = f"taskman-v{VERSION}-linux-x86_64.tar.gz"
-            musl = f"taskman-v{VERSION}-linux-x86_64-musl.tar.gz"
+            gnu = f"taskdeck-v{VERSION}-linux-x86_64.tar.gz"
+            musl = f"taskdeck-v{VERSION}-linux-x86_64-musl.tar.gz"
             for alternatives in expected_entries():
                 for name in alternatives:
                     (dist / name).write_bytes(b"artifact")
@@ -138,7 +139,7 @@ class CompletenessRequiredTests(unittest.TestCase):
 class SidecarTests(unittest.TestCase):
     def test_the_sidecar_is_in_sha256sum_format(self):
         with tempfile.TemporaryDirectory() as tmp:
-            artifact = Path(tmp) / f"taskman-v{VERSION}-linux-arm64.tar.gz"
+            artifact = Path(tmp) / f"taskdeck-v{VERSION}-linux-arm64.tar.gz"
             artifact.write_bytes(b"payload")
 
             build.write_sidecar(artifact)

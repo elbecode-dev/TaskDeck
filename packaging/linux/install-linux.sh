@@ -4,17 +4,18 @@
 #
 # The install layout is documented in llm-wiki/linux-core-service.md:
 #
-#   /usr/bin/taskman                                         GUI, 0755
-#   /usr/lib/taskman/taskman-service                         broker, 0755
-#   /usr/lib/taskman/install-linux.sh                        this script, 0755
-#   /usr/lib/taskman/core-service.json.in                    manifest template, 0644
-#   /usr/lib/systemd/system/taskman-core.service             unit, 0644
-#   /etc/taskman/core-service.json                           manifest, 0644
+#   /usr/bin/taskdeck                                        GUI, 0755
+#   /usr/bin/taskman -> taskdeck                             old command name
+#   /usr/lib/taskdeck/taskdeck-service                       broker, 0755
+#   /usr/lib/taskdeck/install-linux.sh                        this script, 0755
+#   /usr/lib/taskdeck/core-service.json.in                    manifest template, 0644
+#   /usr/lib/systemd/system/taskdeck-core.service             unit, 0644
+#   /etc/taskdeck/core-service.json                           manifest, 0644
 #   /usr/share/applications/io.github.aufkrawall.Taskman.desktop
 #   /usr/share/icons/hicolor/scalable/apps/io.github.aufkrawall.Taskman.svg
 #   /usr/share/metainfo/io.github.aufkrawall.Taskman.metainfo.xml
 #   /usr/share/polkit-1/actions/io.github.aufkrawall.taskman.policy
-#   /run/taskman                                             by the unit's RuntimeDirectory=
+#   /run/taskdeck                                             by the unit's RuntimeDirectory=
 #
 # Why one script instead of a file list in each package: the tarball, the Arch
 # package and a --dev install must put the same bytes in the same places with
@@ -27,9 +28,19 @@
 
 set -euo pipefail
 
-readonly GUI_BINARY=taskman
-readonly SERVICE_BINARY=taskman-service
-readonly UNIT_NAME=taskman-core.service
+# The names cargo builds and the payload carries, and the names installed.
+readonly GUI_BUILD=taskman
+readonly SERVICE_BUILD=taskman-service
+readonly GUI_BINARY=taskdeck
+readonly SERVICE_BINARY=taskdeck-service
+# What the program was installed as up to 1.0.0.
+readonly LEGACY_NAME=taskman
+readonly LEGACY_UNIT=taskman-core.service
+readonly LEGACY_LIB_DIR=/usr/lib/taskman
+readonly LEGACY_CONF_DIR=/etc/taskman
+readonly LEGACY_STATE_DIR=/var/lib/taskman
+readonly STATE_DIR=/var/lib/taskdeck
+readonly UNIT_NAME=taskdeck-core.service
 readonly DESKTOP_ID=io.github.aufkrawall.Taskman
 readonly POLICY_NAME=io.github.aufkrawall.taskman.policy
 readonly MANIFEST_NAME=core-service.json
@@ -37,14 +48,14 @@ readonly MANIFEST_NAME=core-service.json
 # Absolute paths on the target system; --root prefixes them for package
 # staging, which is the only place a prefix may appear.
 readonly BIN_DIR=/usr/bin
-readonly LIB_DIR=/usr/lib/taskman
+readonly LIB_DIR=/usr/lib/taskdeck
 readonly UNIT_DIR=/usr/lib/systemd/system
-readonly CONF_DIR=/etc/taskman
+readonly CONF_DIR=/etc/taskdeck
 readonly DESKTOP_DIR=/usr/share/applications
 readonly ICON_DIR=/usr/share/icons/hicolor/scalable/apps
 readonly METAINFO_DIR=/usr/share/metainfo
 readonly POLKIT_DIR=/usr/share/polkit-1/actions
-readonly RUNTIME_DIR=/run/taskman
+readonly RUNTIME_DIR=/run/taskdeck
 
 # Manifest constants mirrored from crates/tm-platform/src/linux_core_service.rs.
 # The service rejects a manifest that disagrees with these. PROTOCOL_VERSION is
@@ -52,7 +63,7 @@ readonly RUNTIME_DIR=/run/taskman
 # script and binary on the target system cannot drift, and a crate unit test
 # pins the fallback value below.
 PROTOCOL_VERSION=9
-readonly SOCKET_PATH=/run/taskman/core.sock
+readonly SOCKET_PATH=/run/taskdeck/core.sock
 readonly SENSOR_CACHE_MS=500
 
 # Largest uid a manifest can carry (u32). Checked here because a shorter read
@@ -99,7 +110,7 @@ TaskDeck Linux installer.
 
 Usage: install-linux.sh [options]
 
-Installs the GUI, the protected core service (taskman-core.service) and the
+Installs the GUI, the protected core service (taskdeck-core.service) and the
 desktop integration, or removes exactly the files this installer owns.
 
 Options:
@@ -186,6 +197,10 @@ parse_args() {
         MODE=post-install
         shift
         ;;
+      --migrate-legacy)
+        MODE=migrate-legacy
+        shift
+        ;;
       --uninstall)
         MODE=uninstall
         shift
@@ -235,6 +250,9 @@ validate_mode() {
       ;;
     post-install)
       MODE_LABEL=post-install
+      ;;
+    migrate-legacy)
+      MODE_LABEL=migrate-legacy
       ;;
     uninstall)
       MODE_LABEL=uninstall
@@ -294,7 +312,7 @@ resolve_source_dir() {
       continue
     fi
     missing=
-    for name in "$GUI_BINARY" "$SERVICE_BINARY"; do
+    for name in "$GUI_BUILD" "$SERVICE_BUILD"; do
       if [ ! -f "$candidate/$name" ]; then
         missing=$candidate/$name
       fi
@@ -303,19 +321,19 @@ resolve_source_dir() {
       SOURCE_DIR=$(readlink -f -- "$candidate")
       return 0
     fi
-    if [ -f "$candidate/$GUI_BINARY" ] || [ -f "$candidate/$SERVICE_BINARY" ]; then
+    if [ -f "$candidate/$GUI_BUILD" ] || [ -f "$candidate/$SERVICE_BUILD" ]; then
       die "missing binary: $missing (the GUI and the service are one payload, build both)"
     fi
   done
   if [ -n "$given" ]; then
-    die "--source-dir $given holds neither bin/$GUI_BINARY + bin/$SERVICE_BINARY nor the two binaries themselves"
+    die "--source-dir $given holds neither bin/$GUI_BUILD + bin/$SERVICE_BUILD nor the two binaries themselves"
   fi
-  die "no $GUI_BINARY and $SERVICE_BINARY found next to $SCRIPT_DIR (expected bin/); pass --source-dir <dir>"
+  die "no $GUI_BUILD and $SERVICE_BUILD found next to $SCRIPT_DIR (expected bin/); pass --source-dir <dir>"
 }
 
 validate_sources() {
   local binary
-  for binary in "$SOURCE_DIR/$GUI_BINARY" "$SOURCE_DIR/$SERVICE_BINARY"; do
+  for binary in "$SOURCE_DIR/$GUI_BUILD" "$SOURCE_DIR/$SERVICE_BUILD"; do
     if [ ! -f "$binary" ]; then
       die "missing binary: $binary (build it with 'python build.py' and pass --source-dir)"
     fi
@@ -323,8 +341,8 @@ validate_sources() {
       die "$binary is not executable"
     fi
   done
-  GUI_SOURCE=$SOURCE_DIR/$GUI_BINARY
-  SERVICE_SOURCE=$SOURCE_DIR/$SERVICE_BINARY
+  GUI_SOURCE=$SOURCE_DIR/$GUI_BUILD
+  SERVICE_SOURCE=$SOURCE_DIR/$SERVICE_BUILD
 }
 
 # The unit names the installed broker, so the installer verifies that the two
@@ -532,7 +550,7 @@ validate_manifest_json() {
   fi
 }
 
-# Drop pacman's copy of the packaged placeholder. `/etc/taskman/core-service.json`
+# Drop pacman's copy of the packaged placeholder. `/etc/taskdeck/core-service.json`
 # is in the package's `backup=()`, so an upgrade never touches the live file and
 # instead writes the placeholder beside it as `.pacnew`. This scriptlet is the
 # merge, and the placeholder carries no policy this system should adopt: it is
@@ -684,6 +702,9 @@ stage_files() {
   verify_protected "$ROOT$LIB_DIR/$SERVICE_BINARY" "the service image" 755
 
   install_owned "$GUI_SOURCE" "$ROOT$BIN_DIR/$GUI_BINARY" 0755
+  # Menu entries and autostart files written before the rename still start
+  # `taskman`; the service resolves the link to the real image.
+  ln -sfn -- "$GUI_BINARY" "$ROOT$BIN_DIR/$LEGACY_NAME"
   install_owned "$SCRIPT_PATH" "$ROOT$LIB_DIR/install-linux.sh" 0755
   install_owned "$TEMPLATE" "$ROOT$LIB_DIR/$MANIFEST_NAME.in" 0644
   install_owned "$UNIT_SOURCE" "$ROOT$UNIT_DIR/$UNIT_NAME" 0644
@@ -702,6 +723,7 @@ owned_files() {
     "$ROOT$LIB_DIR/install-linux.sh"
     "$ROOT$LIB_DIR/$MANIFEST_NAME.in"
     "$ROOT$BIN_DIR/$GUI_BINARY"
+    "$ROOT$BIN_DIR/$LEGACY_NAME"
     "$ROOT$UNIT_DIR/$UNIT_NAME"
     "$ROOT$DESKTOP_DIR/$DESKTOP_ID.desktop"
     "$ROOT$ICON_DIR/$DESKTOP_ID.svg"
@@ -781,6 +803,43 @@ report_service_state() {
   fi
 }
 
+# Who was authorized under the previous name. pacman and rpm park a removed
+# policy beside it, dpkg leaves it in place.
+read_legacy_uids() {
+  local file
+  if [ -n "$ROOT" ]; then
+    return 0
+  fi
+  for file in "$LEGACY_CONF_DIR/$MANIFEST_NAME"{,.pacsave,.rpmsave}; do
+    read_manifest_uids "$file" || warn "ignoring the unreadable $file"
+  done
+}
+
+# Retire what the previous name left behind. Its files are only removed once
+# the old installation itself is gone.
+migrate_legacy() {
+  local file
+  if [ -n "$ROOT" ]; then
+    return 0
+  fi
+  if [ -f "$UNIT_DIR/$LEGACY_UNIT" ] && systemd_is_running; then
+    # Two brokers must not run side by side.
+    systemctl disable --now -- "$LEGACY_UNIT" || warn "could not stop $LEGACY_UNIT"
+  fi
+  if [ -d "$LEGACY_LIB_DIR" ]; then
+    return 0
+  fi
+  if [ -d "$LEGACY_STATE_DIR" ] && [ ! -L "$LEGACY_STATE_DIR" ] && [ ! -e "$STATE_DIR" ]; then
+    mv -- "$LEGACY_STATE_DIR" "$STATE_DIR" && log "kept the service settings as $STATE_DIR"
+  fi
+  for file in "$LEGACY_CONF_DIR/$MANIFEST_NAME"{,.bak,.pacsave,.rpmsave}; do
+    if [ -f "$file" ]; then
+      rm -f -- "$file" && log "removed the previous name's $file"
+    fi
+  done
+  rmdir -- "$LEGACY_CONF_DIR" 2>/dev/null || true
+}
+
 # Decide the policy the manifest will carry. Read-only on purpose: it runs
 # before the first file is written, so a refusal here cannot leave anything
 # behind, and the backup of a foreign manifest is taken by install_manifest once
@@ -795,6 +854,9 @@ collect_manifest_policy() {
     warn "the existing $manifest is not a manifest this installer can extend (foreign or unreadable authorized_uids); it will be replaced and kept as $manifest.bak"
     AUTHORIZED_UIDS=()
   else
+    if [ "${#AUTHORIZED_UIDS[@]}" -eq 0 ]; then
+      read_legacy_uids
+    fi
     previous=$(printf '%s ' "${AUTHORIZED_UIDS[@]}")
     previous=${previous% }
     if [ -n "$previous" ] && [ -n "$RESOLVED_UID" ]; then
@@ -844,7 +906,7 @@ restart_gui() {
     exe=$(readlink -- "$proc/exe" 2>/dev/null) || continue
     # An upgraded binary is reported as "<path> (deleted)" by the old process.
     exe=${exe% (deleted)}
-    [ "$exe" = "$gui" ] || continue
+    [ "$exe" = "$gui" ] || [ "$exe" = "$BIN_DIR/$LEGACY_NAME" ] || continue
     mapfile -d '' -t args < "$proc/cmdline" 2>/dev/null || continue
     case " ${args[*]} " in
       *" --selfcheck "*) continue ;;
@@ -912,6 +974,7 @@ do_install() {
   stage_files
   install_manifest
   verify_protected "$ROOT$CONF_DIR/$MANIFEST_NAME" "the manifest" 644
+  migrate_legacy
 
   if [ -z "$ROOT" ]; then
     reload_units
@@ -948,6 +1011,15 @@ do_post_install() {
     warn "from the booted system, run: $LIB_DIR/install-linux.sh --post-install"
     return 0
   fi
+  if read_manifest_uids "$CONF_DIR/$MANIFEST_NAME" && [ "${#AUTHORIZED_UIDS[@]}" -eq 0 ]; then
+    read_legacy_uids
+    if [ "${#AUTHORIZED_UIDS[@]}" -gt 0 ]; then
+      add_client "$BIN_DIR/$GUI_BINARY"
+      install_manifest
+    fi
+  fi
+  AUTHORIZED_UIDS=()
+  CLIENT_PATHS=()
   if [ -n "${TARGET_USER:-}" ]; then
     resolve_user
   elif [ -n "${SUDO_USER:-}" ] && can_resolve_user; then
@@ -988,6 +1060,7 @@ do_post_install() {
     install_manifest
     verify_protected "$CONF_DIR/$MANIFEST_NAME" "the manifest" 644
   fi
+  migrate_legacy
   reload_units
   if [ "$unconfigured" -eq 0 ]; then
     enable_and_start
@@ -1052,6 +1125,10 @@ main() {
       ;;
     post-install)
       do_post_install
+      ;;
+    migrate-legacy)
+      require_root
+      migrate_legacy
       ;;
     uninstall)
       do_uninstall

@@ -7,9 +7,9 @@
 <br><br>
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-7c5cff?style=flat-square)
-![Platform: CachyOS and Arch Linux](https://img.shields.io/badge/Made_for-CachyOS_%7C_Arch-0f7c93?style=flat-square)
+![Platform: Linux](https://img.shields.io/badge/Linux-Arch_%7C_Debian_%7C_Fedora_%7C_openSUSE-0f7c93?style=flat-square)
 ![Made with Rust and egui](https://img.shields.io/badge/Made_with-Rust_%2B_egui-cf5a22?style=flat-square)
-![Version 1.0.0](https://img.shields.io/badge/Version-1.0.0-28a745?style=flat-square)
+![Version 1.1.0](https://img.shields.io/badge/Version-1.1.0-28a745?style=flat-square)
 [![A fork of taskman](https://img.shields.io/badge/Fork_of-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
 
 [**Install**](#-install) · [**Look around**](#-a-little-house-tour) · [**What's new**](#-what-changed-compared-to-the-original) · [**Is it safe?**](#-a-task-manager-with-manners) · [**Questions**](#-frequently-asked)
@@ -18,9 +18,11 @@
 
 ## 👋 Hi there!
 
+<img src="docs/art/pulsi.svg" align="right" width="132" alt="Pulsi, the TaskDeck mascot: a small curious monitor">
+
 The fan spins up. The mouse gets sticky. Something is eating 6 GB of memory and it is *not* going to introduce itself.
 
-**TaskDeck shows you who it is, how hungry it is, and lets you politely show it the door.** Processes, live graphs, autostart, services: everything in one window, in calm glass colors instead of a spreadsheet from 1998.
+**TaskDeck shows you who it is, how hungry it is, and lets you politely show it the door.** (The little one on the right is Pulsi. Pulsi watches.) Processes, live graphs, autostart, services: everything in one window, in calm glass colors instead of a spreadsheet from 1998.
 
 <div align="center">
 <img src="docs/images/en/hero.webp" width="900" alt="The processes page with apps and background processes, live device meters on the left and details of the selected app on the right">
@@ -127,28 +129,33 @@ The long version is in the [changelog](CHANGELOG.md).
 
 ## 📦 Install
 
-For CachyOS, Arch and their relatives.
-
-**The quick way:** grab the ready-made package from the [latest release](https://github.com/elbecode-dev/TaskDeck/releases/latest) and run `sudo pacman -U ./taskman-*.pkg.tar.zst` in your download folder.
-
-**Or build it yourself.** Three lines, then time for a cup of tea:
+One script for (almost) every Linux. It finds out what you run, fetches the matching file from the latest release, checks it and installs it:
 
 ```sh
-git clone https://github.com/elbecode-dev/TaskDeck.git
-cd TaskDeck/packaging/arch
-makepkg -si
+curl -LO https://github.com/elbecode-dev/TaskDeck/releases/latest/download/install-taskdeck.sh
+bash install-taskdeck.sh
 ```
 
-You will find **TaskDeck** in your application menu. The command and package are still called `taskman`, so an installed original is replaced and your settings carry over.
+| You run | You get | Tried on |
+|---|---|---|
+| CachyOS, Arch, Manjaro, EndeavourOS | pacman package | CachyOS |
+| Debian, Ubuntu, Mint, Pop!_OS | `.deb` | Debian 13, Ubuntu 24.04 |
+| Fedora, openSUSE | `.rpm` | Fedora, openSUSE Tumbleweed |
+| SteamOS, Silverblue, systems without systemd | a copy just for you in `~/.local` | |
+| anything else with glibc | the portable archive | |
+
+You will find **TaskDeck** in your application menu. Prefer to do it by hand? All files are on the [release page](https://github.com/elbecode-dev/TaskDeck/releases/latest), each with its checksum. On Arch you can also build it yourself: clone the repository and run `makepkg -si` in `packaging/arch`.
 
 > [!IMPORTANT]
-> The package also switches on a small background service, `taskman-core`. It runs as root and does the privileged jobs, so you are not asked for a password all the time. If you would rather not have it: `sudo systemctl disable --now taskman-core`. TaskDeck works without it, but an update switches it on again.
+> A system install also switches on a small background service, `taskdeck-core`. It runs as root and does the privileged jobs, so you are not asked for a password all the time. If you would rather not have it: `sudo systemctl disable --now taskdeck-core`. TaskDeck works without it, but an update switches it on again. `bash install-taskdeck.sh --local` installs without it.
 
 | I want to … | Then … |
 |---|---|
-| **update** | run `git pull`, then `makepkg -si` again |
-| **say goodbye** | run `sudo pacman -Rns taskman`. No hard feelings! |
-| **use another distribution** | the original's release script (`build.py`) also knows deb and rpm. We have not tested those. |
+| **update** | run the script again |
+| **say goodbye** | run `bash install-taskdeck.sh --uninstall`. No hard feelings! |
+| **see what would happen first** | add `--dry-run` |
+
+**Coming from 1.0.0?** The package used to be called `taskman`. Say yes when your package manager asks to replace it; your settings stay.
 
 ## 🤝 A task manager with manners
 
@@ -171,8 +178,8 @@ The Windows code from the original is still in here, but we neither test nor shi
 **Wayland?**<br>
 Yes. "Always on top" and remembering the window position belong to your compositor there, for example as a KWin window rule.
 
-**Why is the command still called `taskman`?**<br>
-So that updates find your installation and your settings. The name on the door is TaskDeck.
+**Why is there still a `taskman` somewhere?**<br>
+Your settings stay in `~/.config/taskman`, and `taskman` still starts TaskDeck, so that nothing from before breaks.
 
 ## ⌨️ For keyboard people
 
@@ -198,7 +205,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/elbecode-dev/Tas
 You need Rust 1.95 or later and Python 3.10 or later.
 
 ```sh
-cargo run --release -p tm-app            # start TaskDeck (binary: taskman)
+cargo run --release -p tm-app            # start TaskDeck (cargo names the binary taskman)
 cargo test --workspace                   # all tests
 python3 build.py --check --host-only     # formatting, clippy, tests, release build
 ```

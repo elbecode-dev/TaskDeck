@@ -14,7 +14,7 @@ correctness, table interaction, Performance visuals, and advanced process
 diagnostics; remaining telemetry and accessibility work is itemized precisely
 in `known-debt.md`. Normal GUI startup remains unelevated; privileged controls
 can cross a protected, allowlisted service boundary after one explicit install.
-Linux has the same split since 2026-11-26: `taskman-core.service` runs a root
+Linux has the same split since 2026-11-26: `taskdeck-core.service` runs a root
 broker over a Unix socket (kernel peer credentials + a root-owned manifest,
 client image identified by device/inode), while the GUI stays unelevated and
 asks it only after its own token is denied. The exception is per-process code

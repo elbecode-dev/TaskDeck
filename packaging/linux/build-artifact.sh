@@ -11,7 +11,7 @@
 # produces, so `install-linux.sh` cannot tell the two apart:
 #
 #   bin/taskman, bin/taskman-service, install-linux.sh, uninstall-linux.sh,
-#   taskman-core.service, core-service.json.in, the desktop entry, the icon,
+#   taskdeck-core.service, core-service.json.in, the desktop entry, the icon,
 #   the AppStream metadata and README.md — mode 0755 for the binaries and the
 #   two scripts, 0644 for the data files, owner root/root.
 #
@@ -45,7 +45,7 @@ readonly SERVICE_BINARY=taskman-service
 readonly PAYLOAD_FILES=(
   install-linux.sh
   uninstall-linux.sh
-  taskman-core.service
+  taskdeck-core.service
   core-service.json.in
   io.github.aufkrawall.Taskman.desktop
   io.github.aufkrawall.Taskman.svg
@@ -147,7 +147,7 @@ for name in "${PAYLOAD_FILES[@]}"; do
 done
 
 mkdir -p -- "$out_dir"
-artifact=$out_dir/taskman-v$version-linux-x86_64.tar.gz
+artifact=$out_dir/taskdeck-v$version-linux-x86_64.tar.gz
 # Deterministic archive: sorted names, fixed owner and mtime-independent order,
 # so two builds of one commit produce one file.
 # Named entries rather than `.`: the archive must list `bin/taskman` exactly as
