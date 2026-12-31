@@ -12,7 +12,7 @@ const PROJECT_URL: &str = "https://github.com/elbecode-dev/TaskDeck";
 const UPSTREAM_URL: &str = "https://github.com/aufkrawall/taskman";
 /// The release of it the fork started from.
 const UPSTREAM_VERSION: &str = "0.1.49";
-const AUTHOR_MAIL: &str = "christiangit@icloud.com";
+const AUTHOR_MAIL: &str = "hallo@elbecode.dev";
 /// The author's page, which lists the other public projects.
 const PROFILE_URL: &str = "https://github.com/elbecode-dev";
 const LICENSE_TEXT: &str = include_str!("../../../LICENSE");

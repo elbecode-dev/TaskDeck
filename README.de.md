@@ -232,7 +232,7 @@ Aber falls es dir schon einmal geholfen hat, den Speicherfresser zu erwischen, k
 ## 💜 Danke
 
 - **[aufkrawall](https://github.com/aufkrawall)** hat [taskman](https://github.com/aufkrawall/taskman) geschrieben, das Fundament für alles hier, und den Fork [egui-clearcpu](https://github.com/aufkrawall/egui-clearcpu), der es so gestochen scharf zeichnet. Wenn dir TaskDeck Freude macht, unterstütze doch diese Arbeit: [GitHub Sponsors](https://github.com/sponsors/aufkrawall) · [Ko-fi](https://ko-fi.com/aufkrawall) · [Buy Me a Coffee](https://buymeacoffee.com/aufkrawall)
-- **TaskDeck** wird weiterentwickelt von **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), mit Hilfe von Claude. Kontakt: [christiangit@icloud.com](mailto:christiangit@icloud.com) · [Spendier mir einen Kaffee](https://buymeacoffee.com/elbecode)
+- **TaskDeck** wird weiterentwickelt von **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), mit Hilfe von Claude. Kontakt: [hallo@elbecode.dev](mailto:hallo@elbecode.dev) · [Spendier mir einen Kaffee](https://buymeacoffee.com/elbecode)
 
 <div align="center">
 

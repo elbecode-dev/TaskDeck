@@ -23,7 +23,7 @@ import tarfile
 from pathlib import Path, PurePosixPath
 
 HOMEPAGE = "https://github.com/elbecode-dev/TaskDeck"
-MAINTAINER = "Christian <christiangit@icloud.com>"
+MAINTAINER = "Christian <hallo@elbecode.dev>"
 SUMMARY = "Cross-platform task manager and system monitor"
 DESCRIPTION = (
     "TaskDeck is a task manager and system monitor. The package installs the GUI "

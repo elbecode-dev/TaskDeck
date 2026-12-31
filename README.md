@@ -254,7 +254,7 @@ But if it has ever helped you catch the thing that was eating your memory, you c
 ## 💜 Credits
 
 - **[aufkrawall](https://github.com/aufkrawall)** wrote [taskman](https://github.com/aufkrawall/taskman), the foundation of everything here, and the [egui-clearcpu](https://github.com/aufkrawall/egui-clearcpu) fork that renders it so crisply. If TaskDeck makes you happy, consider supporting them: [GitHub Sponsors](https://github.com/sponsors/aufkrawall) · [Ko-fi](https://ko-fi.com/aufkrawall) · [Buy Me a Coffee](https://buymeacoffee.com/aufkrawall)
-- **TaskDeck** is continued by **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), with help from Claude. Contact: [christiangit@icloud.com](mailto:christiangit@icloud.com) · [Buy me a coffee](https://buymeacoffee.com/elbecode)
+- **TaskDeck** is continued by **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), with help from Claude. Contact: [hallo@elbecode.dev](mailto:hallo@elbecode.dev) · [Buy me a coffee](https://buymeacoffee.com/elbecode)
 
 <div align="center">
 
