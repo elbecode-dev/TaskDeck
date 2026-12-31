@@ -40,7 +40,7 @@ fn setup_carries_its_name_and_version() {
     };
     assert_eq!(
         text(w!(r"\StringFileInfo\040904B0\FileDescription")),
-        "TRusty Task Man Setup"
+        "TaskDeck Setup"
     );
     assert_eq!(
         text(w!(r"\StringFileInfo\040904B0\ProductVersion")),

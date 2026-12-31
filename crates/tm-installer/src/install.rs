@@ -30,7 +30,7 @@ const EXTRA_ENTRIES: &[&str] = &["LICENSE"];
 pub const APP_EXE: &str = "taskman.exe";
 pub const SERVICE_EXE: &str = "taskman-service.exe";
 pub const SETUP_EXE: &str = "taskman-setup.exe";
-pub const SHORTCUT_NAME: &str = "TRusty Task Man.lnk";
+pub const SHORTCUT_NAME: &str = "TaskDeck.lnk";
 /// The shortcut's name up to 0.1.44.
 #[cfg(windows)]
 const OLD_SHORTCUT_NAME: &str = "Task Manager.lnk";
@@ -71,7 +71,7 @@ pub fn install_steps(opts: &Options) -> Vec<&'static str> {
         // embedded payload) or a corrupt artifact must fail here, not after
         // the running app has been stopped.
         "Extract installer payload",
-        "Stop running TRusty Task Man",
+        "Stop running TaskDeck",
         // With the service on, files and SCM registration are one elevated
         // helper transaction; splitting it into two "steps" would report one
         // of them twice.
@@ -88,7 +88,7 @@ pub fn install_steps(opts: &Options) -> Vec<&'static str> {
         steps.push("Create shortcuts");
     }
     if opts.launch {
-        steps.push("Launch TRusty Task Man");
+        steps.push("Launch TaskDeck");
     }
     steps
 }
@@ -97,7 +97,7 @@ pub fn install_steps(opts: &Options) -> Vec<&'static str> {
 pub fn uninstall_steps() -> Vec<&'static str> {
     vec![
         "Restore Windows Task Manager",
-        "Stop running TRusty Task Man",
+        "Stop running TaskDeck",
         "Remove background service",
         "Remove shortcuts",
         "Remove autostart entry",
@@ -196,12 +196,12 @@ fn launch_outcome(started: Result<()>) -> (StepState, String) {
         Ok(()) => (StepState::Done, "started".to_string()),
         Err(error) => (
             StepState::Skipped,
-            format!("TRusty Task Man was not started automatically: {error}"),
+            format!("TaskDeck was not started automatically: {error}"),
         ),
     }
 }
 
-/// Install (or upgrade) TRusty Task Man. Safe to run over an existing install:
+/// Install (or upgrade) TaskDeck. Safe to run over an existing install:
 /// the service helper stops the old service generation before replacing files.
 pub fn install(opts: &Options, emit: Sink<'_>) -> Result<()> {
     #[cfg(not(windows))]
@@ -214,7 +214,7 @@ pub fn install(opts: &Options, emit: Sink<'_>) -> Result<()> {
         if !win::is_elevated() {
             return Err(fail(
                 "install",
-                "administrator rights are required to install TRusty Task Man",
+                "administrator rights are required to install TaskDeck",
             ));
         }
         let user = crate::user::InstallUser::resolve()?;
@@ -374,7 +374,7 @@ pub fn install(opts: &Options, emit: Sink<'_>) -> Result<()> {
         //    reported on this step (and in the setup log) without turning a
         //    successful install into a failed one.
         if opts.launch {
-            step(at, StepState::Running, "starting TRusty Task Man".into());
+            step(at, StepState::Running, "starting TaskDeck".into());
             let (state, detail) = launch_outcome(user.launch(&install_dir.join(APP_EXE)));
             step(at, state, detail);
         }
@@ -383,7 +383,7 @@ pub fn install(opts: &Options, emit: Sink<'_>) -> Result<()> {
     }
 }
 
-/// Uninstall TRusty Task Man: service, shortcuts, ARP entry and program files.
+/// Uninstall TaskDeck: service, shortcuts, ARP entry and program files.
 ///
 /// Per-user settings are preserved (they live in the user profile, not in the
 /// install tree).
@@ -399,7 +399,7 @@ pub fn uninstall(opts: &Options, emit: Sink<'_>) -> Result<()> {
         if !win::is_elevated() {
             return Err(fail(
                 "uninstall",
-                "administrator rights are required to uninstall TRusty Task Man",
+                "administrator rights are required to uninstall TaskDeck",
             ));
         }
         let user = crate::user::InstallUser::resolve()?;
@@ -469,7 +469,7 @@ pub fn uninstall(opts: &Options, emit: Sink<'_>) -> Result<()> {
             step(
                 at,
                 StepState::Done,
-                "installed TRusty Task Man missing; service removed directly".into(),
+                "installed TaskDeck missing; service removed directly".into(),
             );
         }
         at += 1;
@@ -693,11 +693,11 @@ mod tests {
             steps,
             [
                 "Extract installer payload",
-                "Stop running TRusty Task Man",
+                "Stop running TaskDeck",
                 "Install program files and register service",
                 "Register uninstaller in Settings",
                 "Create shortcuts",
-                "Launch TRusty Task Man",
+                "Launch TaskDeck",
             ]
         );
 
@@ -709,7 +709,7 @@ mod tests {
             steps,
             [
                 "Extract installer payload",
-                "Stop running TRusty Task Man",
+                "Stop running TaskDeck",
                 "Install program files without background service",
                 "Register uninstaller in Settings",
             ],
@@ -728,9 +728,7 @@ mod tests {
             "payload check must be the first step: {steps:?}"
         );
         assert!(
-            steps
-                .iter()
-                .position(|s| *s == "Stop running TRusty Task Man")
+            steps.iter().position(|s| *s == "Stop running TaskDeck")
                 > steps.iter().position(|s| *s == "Extract installer payload"),
             "stopping the app may not come before the payload check: {steps:?}"
         );
@@ -792,12 +790,12 @@ mod tests {
     #[test]
     fn a_failed_post_install_launch_does_not_fail_the_install() {
         let (state, detail) = launch_outcome(Err(TmError::platform(
-            "launch TRusty Task Man",
+            "launch TaskDeck",
             "no desktop user token is available",
         )));
         assert_eq!(state, StepState::Skipped);
         assert!(
-            detail.starts_with("TRusty Task Man was not started automatically:")
+            detail.starts_with("TaskDeck was not started automatically:")
                 && detail.contains("no desktop user token is available"),
             "the step must keep the reason: {detail}"
         );
@@ -817,12 +815,12 @@ mod tests {
             ..Options::default()
         };
         let steps = install_steps(&opts);
-        assert_eq!(steps.last(), Some(&"Launch TRusty Task Man"), "{steps:?}");
+        assert_eq!(steps.last(), Some(&"Launch TaskDeck"), "{steps:?}");
         assert!(
             steps
                 .iter()
                 .position(|s| *s == "Register uninstaller in Settings")
-                < steps.iter().position(|s| *s == "Launch TRusty Task Man"),
+                < steps.iter().position(|s| *s == "Launch TaskDeck"),
             "{steps:?}"
         );
     }

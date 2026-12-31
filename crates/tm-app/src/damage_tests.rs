@@ -418,10 +418,17 @@ fn damaged_repaint_matches_a_full_repaint_at_150_percent_scaling() {
     assert_exercised(&rig);
 }
 
+/// The program's name is process-wide: the test that changes it must not run
+/// beside one that expects a still picture with the name in it.
+static PROGRAM_NAME: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 /// Dialogs and menus are there at once: no fade that repaints the window at the display
 /// rate, and no page behind a dialog that is repainted along with it.
 #[test]
 fn an_open_dialog_or_menu_leaves_a_static_frame_alone() {
+    let _name = PROGRAM_NAME
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rig = Rig::new(Tab::Processes);
     for _ in 0..3 {
         rig.step(Vec::new());
@@ -512,4 +519,120 @@ fn a_press_on_a_window_button_is_a_click_not_a_window_drag() {
     rig.commands.clear();
     click(&mut rig, Pos2::new(leftmost - 60.0, 24.0));
     assert!(rig.commands.contains(&Cmd::StartDrag), "{:?}", rig.commands);
+}
+
+/// Hovering a window button has to show which one it is: a halo around it and
+/// its name. A dot that grows by one pixel was the only sign before.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_hovered_window_button_lights_up_and_names_itself() {
+    use egui::Color32;
+    let mut rig = Rig::new(Tab::Processes);
+    rig.dt = 0.1;
+    rig.step(Vec::new());
+    rig.step(Vec::new());
+    let circles = |rig: &Rig, center: Pos2| {
+        rig.last_shapes
+            .iter()
+            .filter(
+                |clipped| matches!(&clipped.shape, egui::Shape::Circle(c) if c.center == center),
+            )
+            .count()
+    };
+    let buttons = [
+        (Color32::from_rgb(0xfe, 0xbc, 0x2e), "Minimize"),
+        (Color32::from_rgb(0x28, 0xc8, 0x40), "Maximize"),
+        (Color32::from_rgb(0xff, 0x5f, 0x57), "Close"),
+    ];
+    for (color, name) in buttons {
+        let center = rig
+            .last_shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle) if circle.fill == color => Some(circle.center),
+                _ => None,
+            })
+            .expect("the button is painted");
+        assert_eq!(circles(&rig, center), 1, "{name} before the pointer");
+        rig.step(vec![egui::Event::PointerMoved(center)]);
+        for _ in 0..15 {
+            rig.step(Vec::new());
+        }
+        assert_eq!(circles(&rig, center), 2, "{name} has no halo");
+        assert!(rig.find_text(name).is_some(), "{name} has no tooltip");
+        rig.step(vec![egui::Event::PointerMoved(Pos2::new(5.0, 300.0))]);
+        rig.step(Vec::new());
+        assert_eq!(circles(&rig, center), 1, "{name} stays lit");
+    }
+}
+
+/// Renaming by the pencil beside the name, by the settings field and back to
+/// the default. The name is process-wide, so one test walks all three.
+#[test]
+fn the_program_takes_the_name_the_user_gives_it() {
+    use egui::{Event, Key, ViewportCommand as Cmd};
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    let _name = PROGRAM_NAME
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut rig = Rig::new(Tab::Processes);
+    rig.dt = 0.05;
+    rig.step(Vec::new());
+    rig.step(Vec::new());
+
+    let name = rig.find_text(tm_core::APP_NAME).expect("the name is shown");
+    rig.step(vec![Event::PointerMoved(name)]);
+    rig.step(Vec::new());
+    let pencil = rig
+        .ctx
+        .read_response(egui::Id::unique("tm-app-name-pencil"))
+        .expect("a pencil under the pointer")
+        .rect
+        .center();
+    click(&mut rig, pencil);
+    for _ in 0..3 {
+        rig.step(Vec::new());
+    }
+    assert!(rig.app.rename_dialog.is_some(), "no dialog");
+    rig.commands.clear();
+    rig.step(vec![Event::Text("  Cyber Deck ".into())]);
+    rig.step(vec![key(Key::Enter)]);
+    rig.step(Vec::new());
+    assert!(rig.app.rename_dialog.is_none());
+    assert_eq!(rig.app.shared.settings.custom_name, "Cyber Deck");
+    assert!(rig.find_text("Cyber Deck").is_some(), "sidebar");
+    assert!(
+        rig.commands.contains(&Cmd::Title("Cyber Deck".into())),
+        "{:?}",
+        rig.commands
+    );
+
+    rig.app.show_settings = true;
+    for _ in 0..3 {
+        rig.step(Vec::new());
+    }
+    let field = rig
+        .ctx
+        .read_response(egui::Id::unique("settings-app-name"))
+        .expect("a name field in the settings")
+        .rect;
+    click(&mut rig, Pos2::new(field.right() - 4.0, field.center().y));
+    rig.step(vec![Event::Text(" II".into())]);
+    // Closing the dialog keeps what was typed, without Enter.
+    rig.step(vec![key(Key::Escape)]);
+    rig.step(Vec::new());
+    assert!(!rig.app.show_settings);
+    assert_eq!(rig.app.shared.settings.custom_name, "Cyber Deck II");
+
+    let ctx = rig.ctx.clone();
+    rig.app.set_custom_name(&ctx, "");
+    rig.step(Vec::new());
+    assert_eq!(rig.app.shared.settings.custom_name, "");
+    assert!(rig.find_text(tm_core::APP_NAME).is_some());
 }

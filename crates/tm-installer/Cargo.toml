@@ -1,6 +1,6 @@
 [package]
 name = "tm-installer"
-description = "Self-contained Windows setup installer for Task Man (100% Rust)"
+description = "Self-contained Windows setup installer for TaskDeck (100% Rust)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

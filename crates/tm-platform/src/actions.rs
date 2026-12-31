@@ -878,6 +878,13 @@ pub trait PlatformActions: Send + Sync {
     fn set_start_with_system(&self, _enabled: bool, _start_minimized: bool) -> Result<()> {
         Err(tm_core::TmError::Unsupported("start with system"))
     }
+    /// Name the desktop's start menu entry after the program's own name; an
+    /// empty one restores the default. Where there is no such entry to edit,
+    /// this does nothing.
+    fn set_launcher_name(&self, _name: &str) -> Result<()> {
+        Ok(())
+    }
+
     #[deprecated(note = "use set_start_with_system")]
     fn set_start_with_windows(&self, enabled: bool, start_minimized: bool) -> Result<()> {
         self.set_start_with_system(enabled, start_minimized)

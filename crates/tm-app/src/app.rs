@@ -374,6 +374,10 @@ pub struct TaskManApp {
     /// not a state the app should restore into.
     pub show_help: bool,
     pub run_dialog_open: bool,
+    /// The name being typed in the rename dialog, while it is open.
+    pub rename_dialog: Option<String>,
+    /// The name being typed in the settings, while its field has the focus.
+    pub name_draft: Option<String>,
     pub run_dialog_text: String,
     pub run_elevated: bool,
     pub ticks_seen: u64,
@@ -1237,7 +1241,7 @@ impl TaskManApp {
             tracing::error!("action workers could not start; blocking controls are disabled");
         }
 
-        let app = Self {
+        let mut app = Self {
             engine,
             actions,
             is_elevated,
@@ -1270,6 +1274,8 @@ impl TaskManApp {
             show_help: false,
             run_dialog_open,
             run_dialog_text: String::new(),
+            rename_dialog: None,
+            name_draft: None,
             run_elevated: false,
             ticks_seen: 0,
             affinity_dialog: None,
@@ -1358,6 +1364,11 @@ impl TaskManApp {
         // Icon workers wake the UI when an answer lands. Registering the
         // context spawns nothing: the workers still start on the first request.
         app.shared.icons.set_repaint_context(&cc.egui_ctx);
+        // Only when one was chosen: a package update may have replaced the
+        // start menu entry, and the default needs none of ours.
+        if !app.shared.settings.custom_name.is_empty() {
+            app.apply_custom_name(&cc.egui_ctx);
+        }
         // The creator is about to return: everything from here on is the first
         // pass plus whatever the renderer still needs before the window can be
         // shown.
@@ -2727,6 +2738,9 @@ impl eframe::App for TaskManApp {
         if self.run_dialog_open {
             crate::app_ui::run_task_dialog(self, &ctx, &pal);
         }
+        if self.rename_dialog.is_some() {
+            crate::rename::dialog(self, &ctx);
+        }
         if self.affinity_dialog.is_some() {
             crate::tabs::details::affinity_dialog(self, &ctx, &pal);
         }
@@ -3000,6 +3014,7 @@ impl TaskManApp {
         self.show_help
             || self.show_settings
             || self.run_dialog_open
+            || self.rename_dialog.is_some()
             || self.affinity_dialog.is_some()
             || self.pending_session_logoff.is_some()
             || self.pending_service_control.is_some()

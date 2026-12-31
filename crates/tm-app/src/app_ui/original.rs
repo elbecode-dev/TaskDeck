@@ -273,7 +273,12 @@ pub fn top_search_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Pale
                     [("top-drag-left", left_drag), ("top-drag-right", right_drag)]
                 {
                     if drag_rect.width() > 0.0 {
-                        titlebar_drag_region(ui, egui::Id::unique(id), drag_rect);
+                        let strip = titlebar_drag_region(ui, egui::Id::unique(id), drag_rect);
+                        if own {
+                            crate::widgets::menu::context_menu(&strip, |ui| {
+                                crate::rename::menu_items(app, ui);
+                            });
+                        }
                     }
                 }
             }
@@ -473,7 +478,7 @@ pub fn top_search_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Pale
 /// recognized, and dragging here felt worse than dragging the real caption.
 /// `StartDrag` hands the gesture to the window manager, which then owns the
 /// whole move, so issuing it early costs nothing.
-fn titlebar_drag_region(ui: &egui::Ui, id: egui::Id, rect: Rect) {
+fn titlebar_drag_region(ui: &egui::Ui, id: egui::Id, rect: Rect) -> egui::Response {
     /// Double-click window, in seconds. Windows' own is configurable
     /// (`SPI_GETDOUBLECLICKTIME`, 500 ms by default); this only decides
     /// between "maximize" and "move", so the default is close enough.
@@ -492,14 +497,14 @@ fn titlebar_drag_region(ui: &egui::Ui, id: egui::Id, rect: Rect) {
         )
     });
     if !pressed || !resp.contains_pointer() {
-        return;
+        return resp;
     }
     // The rim of the window resizes it instead.
     let screen = ui.ctx().content_rect();
     if crate::chrome::OWN_TITLEBAR
         && pos.is_some_and(|p| crate::chrome::resize_direction(p, screen).is_some())
     {
-        return;
+        return resp;
     }
 
     // Double-click is detected here rather than through `Response`: handing
@@ -515,10 +520,11 @@ fn titlebar_drag_region(ui: &egui::Ui, id: egui::Id, rect: Rect) {
         let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
         ui.ctx()
             .send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
-        return;
+        return resp;
     }
 
     ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    resp
 }
 
 /// Keyboard-focus ring for the custom shell widgets (nav entries, command
@@ -866,10 +872,15 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
                     }
                 }
             }
-            if icon_button(ui, pal, Icon::Hamburger, 32.0, collapsed, app) {
-                app.shared.settings.sidebar_collapsed = !collapsed;
-                app.save_settings();
-            }
+            ui.horizontal(|ui| {
+                if icon_button(ui, pal, Icon::Hamburger, 32.0, collapsed, app) {
+                    app.shared.settings.sidebar_collapsed = !collapsed;
+                    app.save_settings();
+                }
+                if !collapsed {
+                    crate::rename::sidebar_title(app, ui, pal);
+                }
+            });
             ui.add_space(8.0);
 
             let settings_id = egui::Id::unique("tm-sidebar-settings");
@@ -1715,6 +1726,8 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
             if first_frame && let Some(anchor) = anchor.filter(|resp| resp.enabled()) {
                 anchor.request_focus();
             }
+            ui.add_space(6.0);
+            crate::rename::settings_row(app, ui);
 
             ui.add_space(10.0);
             ui.heading(i18n::tr(K::UpdateSpeedHeading));
@@ -2538,6 +2551,8 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
                     let keep_autosave = app.shared.settings.save_config;
                     app.shared.settings = defaults;
                     app.shared.settings.save_config = keep_autosave;
+                    app.name_draft = None;
+                    app.apply_custom_name(ctx);
                     app.save_settings_forced();
                     app.sync_file_io_tracking_setting();
                 }
@@ -2566,6 +2581,9 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
         restore_focus(ctx, saved);
         ctx.data_mut(|d| d.remove_temp::<Option<egui::Id>>(restore_id));
         app.show_settings = false;
+        if let Some(draft) = app.name_draft.take() {
+            app.set_custom_name(ctx, &draft);
+        }
         if close_now || close_clicked {
             app.save_settings_forced();
         }
@@ -2596,7 +2614,7 @@ fn taskbar_drive_choices(
 fn about_section(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
     let small = |text: &str| egui::RichText::new(text).size(11.5).color(pal.text_dim);
     ui.heading(i18n::tr(K::AboutHeading));
-    ui.label(tm_core::APP_NAME);
+    ui.label(tm_core::app_name());
     let version = i18n::trf(K::AboutVersion, &[env!("CARGO_PKG_VERSION")]);
     ui.label(small(&version));
     ui.label(small(&format!(

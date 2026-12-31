@@ -1,4 +1,4 @@
-# TRusty Task Man
+# TaskDeck
 
 A faithful, native-feeling Windows Task Manager reimplementation in Rust —
 down to ClearType text rendering and a software renderer that needs no GPU
@@ -14,18 +14,18 @@ telemetry an ordinary process cannot get unelevated.
 ownership, with CPU, memory, GPU, network, disk I/O and disk active time
 sampled live.
 
-![TRusty Task Man Processes tab](docs/screenshots/processes.png)
+![TaskDeck Processes tab](docs/screenshots/processes.png)
 
 **Performance** — overall and per-logical-processor CPU graphs with a
 cursor-anchored readout, alongside memory, per-disk, per-adapter network and
 per-engine GPU views.
 
-![TRusty Task Man Performance tab](docs/screenshots/performance.png)
+![TaskDeck Performance tab](docs/screenshots/performance.png)
 
 **Details** — the literal PPID tree over the typed column catalog; the
 User name column is redacted in this capture.
 
-![TRusty Task Man Details tab](docs/screenshots/details.png)
+![TaskDeck Details tab](docs/screenshots/details.png)
 
 ## Support
 
@@ -112,7 +112,7 @@ shortcuts above stand down until the dialog is closed.
 On Wayland, applications cannot position themselves or force their stacking
 order, so **Always on top**, **window position** (remembering/restoring it) and
 **Replace Task Manager** must be handled by the Wayland compositor instead of
-TRusty Task Man, e.g. with KWin window rules (System Settings → Window Management →
+TaskDeck, e.g. with KWin window rules (System Settings → Window Management →
 Window Rules).
 
 ## Building
@@ -163,7 +163,7 @@ Release packaging produces two ways to install:
 
 With the D3D12 renderer on Windows, add `taskman.exe` to its own application
 profile in the GPU driver and disable variable refresh rate (VRR) for it.
-TRusty Task Man presents only when something on screen changes, and a VRR display
+TaskDeck presents only when something on screen changes, and a VRR display
 follows that idle presentation rate: the refresh rate swings with every burst
 of input, and the panel can flicker or dim while the window just sits there.
 
@@ -173,7 +173,7 @@ of input, and the panel can flicker or dim while the window just sits there.
   profiles and disable VRR inside that added profile.
 
 None of this is necessary with CPU rendering: the CPU renderer never creates a
-DXGI swapchain, so the driver never considers TRusty Task Man a VRR candidate.
+DXGI swapchain, so the driver never considers TaskDeck a VRR candidate.
 
 ## Repository layout
 

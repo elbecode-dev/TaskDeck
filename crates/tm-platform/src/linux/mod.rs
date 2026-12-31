@@ -19,6 +19,7 @@ mod drm;
 mod file_trace;
 mod hwmon;
 mod launch;
+mod launcher;
 mod net_meta;
 mod nvml;
 pub mod polkit;
@@ -2732,6 +2733,10 @@ impl PlatformActions for LinuxActions {
     fn list_user_sessions(&self) -> Result<Vec<UserSession>> {
         sessions::list_sessions()
     }
+    fn set_launcher_name(&self, name: &str) -> Result<()> {
+        launcher::set_name(name)
+    }
+
     fn set_start_with_system(&self, enabled: bool, start_minimized: bool) -> Result<()> {
         // `start_minimized` becomes `--minimized-to-tray` in the entry's Exec.
         // That is safe where the icon cannot exist: the GUI hides itself only
@@ -3519,7 +3524,7 @@ fn validate_mutation_target(pid: u32) -> Result<()> {
     if pid <= 1 || pid == std::process::id() {
         return Err(tm_core::TmError::platform(
             "process mutation",
-            format!("pid {pid} is TRusty Task Man itself or the init process"),
+            format!("pid {pid} is TaskDeck itself or the init process"),
         ));
     }
     Ok(())

@@ -11,7 +11,7 @@ fn main() {
     let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
 
     if target_os == "windows" {
-        let version = write_version_resource("TRusty Task Man Setup", "taskman-setup.exe");
+        let version = write_version_resource("TaskDeck Setup", "taskman-setup.exe");
         println!(
             "cargo:rustc-link-arg-bin=taskman-setup={}",
             version.display()

@@ -2309,3 +2309,15 @@ The window itself is now treated as a thing that can fail, not as a given:
   never overlap a button. Without a window manager (the screenshot sandbox)
   such an overlap looks fine; `damage_tests` checks the commands instead.
 
+
+## User-chosen program name (unreleased)
+
+- `tm_core::app_name` holds the name shown; `Settings::custom_name` stores it,
+  empty meaning `APP_NAME`. `i18n::tr` swaps `APP_NAME` for it, so translated
+  texts need no call-site changes; `tr_in` stays unchanged. A text that must
+  keep the default name must not spell it through `tr`.
+- The UI lives in `crates/tm-app/src/rename.rs`.
+- Linux (`linux/launcher.rs`): the start menu entry is a user-level copy of
+  the packaged one (`X-TaskDeck-Launcher=copy`), rebuilt at start and removed
+  on reset. An entry that already existed is edited (`=edited`) and restored.
+- The tray icon reads the name at registration and follows after a restart.

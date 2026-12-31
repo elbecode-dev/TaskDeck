@@ -7,7 +7,7 @@ fn main() {
     // Linux linker (`app.res: unknown file type`). Cargo exposes the real
     // target OS as CARGO_CFG_TARGET_OS; use that instead.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        let version = write_version_resource("TRusty Task Man", "taskman.exe");
+        let version = write_version_resource("TaskDeck", "taskman.exe");
         println!("cargo:rustc-link-arg={}", version.display());
         load_dlls_from_system32_only();
         let res = std::path::Path::new("assets/app.res");

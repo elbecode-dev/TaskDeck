@@ -126,7 +126,7 @@ fn refuse_self(action: &'static str, pid: u32) -> Result<()> {
     }
     Err(TmError::platform(
         action,
-        "refusing to change TRusty Task Man's own scheduling: it would delay keyboard \
+        "refusing to change TaskDeck's own scheduling: it would delay keyboard \
          input for every application on the desktop",
     ))
 }
@@ -684,7 +684,7 @@ pub fn unload_process_module(
     if pid == std::process::id() {
         return Err(TmError::platform(
             "unload module",
-            "refusing to unload modules from TRusty Task Man itself",
+            "refusing to unload modules from TaskDeck itself",
         ));
     }
 

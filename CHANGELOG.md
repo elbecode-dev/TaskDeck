@@ -4,6 +4,7 @@
 
 ### New
 
+- **Your own name for the program:** The pencil beside the name in the sidebar, a right click on the name or the title bar, and a field in the settings rename TaskDeck, up to 40 characters. The name shows in the sidebar, the window title and, on Linux, the start menu entry; an empty name restores TaskDeck. The tray icon follows after a restart.
 - **Enable and disable services (Linux):** Toolbar buttons and the context menu of the Services page switch whether a service starts with the system. Polkit asks for the password, and disabling asks for confirmation first.
 - **Service log (Linux):** In windows from 1420 points wide, selecting a service shows its newest 30 journal lines in the right-hand column.
 - **Processor temperature (Linux):** Shown on the CPU card and page where the kernel exposes a sensor.
@@ -21,7 +22,7 @@
 - **Larger text:** All lists, menus and dialogs use bigger text, and list rows are taller.
 - **Performance page:** The main graph grows with the window, and the resource cards are wider.
 - **Less processor time:** Linux sampling takes about a third less time, because private memory is re-read less often and follows the resident size in between.
-- **Linux, KDE Plasma:** TRusty Task Man uses the font chosen in Plasma's system settings.
+- **Linux, KDE Plasma:** TaskDeck uses the font chosen in Plasma's system settings.
 - **Calmer tables:** Value columns are no longer solid color blocks; each value has a soft tint that grows with it, and zero is dimmed and untinted.
 - **Process list layout:** Status is a narrow column of icons with tooltips, the Name column takes up the free room and gives it back in narrower windows, and column headers are no longer cut off. Digits keep their place while values change.
 - **Memory values:** Whole megabytes below 1 GB, gigabytes with two decimals from there on.
@@ -31,8 +32,9 @@
 
 ### Changed
 
+- **New name:** The program is now called TaskDeck (was TRusty Task Man). The command, packages and the settings folder keep the name `taskman`, so installed copies and settings carry over.
 - **New look:** Rounded glass panels, colored page icons and a "host › page" line beside the search field. The dark theme follows DriveDeck: a deep blue-gray ground with soft violet, cyan and plum lights, thin white glass, and violet-to-cyan bars and selections. The light theme uses a pale blue gradient.
-- **Own title bar (Linux):** The window has no system title bar any more. The top bar moves the window, a double click maximizes it, three buttons minimize, maximize and close, and the window edges resize it.
+- **Own title bar (Linux):** The window has no system title bar any more. The top bar moves the window, a double click maximizes it, three buttons minimize, maximize and close (hovering one shows its symbol and name), and the window edges resize it.
 - **Devices in the sidebar:** Live meters for processor, memory, drives, network and graphics; a click opens that resource under Performance. The network adapter is named by its kind, with the interface name in the tooltip.
 - **Disk columns:** Renamed to "Disk (I/O)" and "Disk time", which by default now sits after GPU.
 - **Inspector:** In windows from 1420 points wide, a right-hand column shows the selected process (with an End task button) or the system, and the top CPU consumers.

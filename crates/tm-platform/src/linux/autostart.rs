@@ -156,7 +156,7 @@ fn desktop_entry(executable: &Path, start_minimized: bool) -> Result<String> {
          Hidden=false\n\
          X-GNOME-Autostart-enabled=true\n\
          {OWNED_MARKER}\n",
-        tm_core::APP_NAME
+        tm_core::app_name()
     ))
 }
 
@@ -243,7 +243,7 @@ fn write_owned_entry(path: &Path, contents: &str) -> Result<()> {
         if !is_replaceable_entry(&existing) {
             return Err(TmError::platform(
                 "XDG autostart",
-                "refusing to replace an entry not owned by TRusty Task Man",
+                "refusing to replace an entry not owned by TaskDeck",
             ));
         }
         // Tighten the mode only after TaskMan's marker proved ownership: a
@@ -339,7 +339,7 @@ fn remove_owned_entry(path: &Path) -> Result<()> {
     if !is_owned_entry(&contents) {
         return Err(TmError::platform(
             "XDG autostart",
-            "refusing to remove an entry not owned by TRusty Task Man",
+            "refusing to remove an entry not owned by TaskDeck",
         ));
     }
     let current = fs::symlink_metadata(path).map_err(TmError::from)?;
@@ -579,10 +579,7 @@ mod tests {
         write_entry_at(&config, Path::new("/opt/taskman"), false).unwrap();
 
         let text = fs::read_to_string(&path).unwrap();
-        assert!(
-            is_owned_entry(&text),
-            "the entry becomes TRusty Task Man's own"
-        );
+        assert!(is_owned_entry(&text), "the entry becomes TaskDeck's own");
         assert!(text.contains("Exec=/opt/taskman"));
         assert!(!text.contains("Hidden=true"));
         let _ = fs::remove_dir_all(config);

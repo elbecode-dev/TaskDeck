@@ -45,7 +45,7 @@ fn write_version_resource(description: &str, exe_name: &str) -> std::path::PathB
         ("InternalName", exe_name),
         ("LegalCopyright", "© 2026 aufkrawall, MIT License"),
         ("OriginalFilename", exe_name),
-        ("ProductName", "TRusty Task Man"),
+        ("ProductName", "TaskDeck"),
         ("ProductVersion", &version),
     ]
     .iter()

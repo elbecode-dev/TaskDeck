@@ -273,7 +273,12 @@ pub fn window_buttons(ui: &egui::Ui, bar: Rect) {
         ),
         (
             Color32::from_rgb(0x28, 0xc8, 0x40),
-            if german { "Maximieren" } else { "Maximize" },
+            match (maximized, german) {
+                (false, true) => "Maximieren",
+                (false, false) => "Maximize",
+                (true, true) => "Wiederherstellen",
+                (true, false) => "Restore",
+            },
             egui::ViewportCommand::Maximized(!maximized),
         ),
         (
@@ -293,10 +298,49 @@ pub fn window_buttons(ui: &egui::Ui, bar: Rect) {
             Sense::CLICK,
         );
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-        let radius = if response.hovered() { 8.0 } else { 7.0 };
-        ui.painter().circle_filled(center, radius, color);
-        if response.clicked() {
+        if response.hovered() {
+            // A halo and the symbol say which button the click will hit; a
+            // slightly larger dot alone is not visible.
+            let strength = if response.is_pointer_button_down_on() {
+                0.55
+            } else {
+                0.32
+            };
+            ui.painter()
+                .circle_filled(center, 11.0, color.gamma_multiply(strength));
+            ui.painter().circle_filled(center, 8.0, color);
+            window_button_symbol(ui.painter(), center, index, maximized);
+        } else {
+            ui.painter().circle_filled(center, 7.0, color);
+        }
+        if response.on_hover_text(label).clicked() {
             ui.ctx().send_viewport_cmd(command);
+        }
+    }
+}
+
+/// Minimize, maximize/restore or close, drawn inside the hovered button.
+fn window_button_symbol(painter: &egui::Painter, center: Pos2, index: usize, maximized: bool) {
+    let stroke = Stroke::new(1.5, Color32::from_black_alpha(190));
+    let at = |x: f32, y: f32| center + vec2(x, y);
+    let line = |a: Pos2, b: Pos2| painter.line_segment([a, b], stroke);
+    let frame =
+        |rect: Rect| painter.rect_stroke(rect, CornerRadius::same(1), stroke, StrokeKind::Middle);
+    match index {
+        0 => {
+            line(at(-4.0, 0.0), at(4.0, 0.0));
+        }
+        1 if maximized => {
+            frame(Rect::from_min_max(at(-4.0, -1.5), at(1.5, 4.0)));
+            line(at(-1.5, -4.0), at(4.0, -4.0));
+            line(at(4.0, -4.0), at(4.0, 1.5));
+        }
+        1 => {
+            frame(Rect::from_center_size(center, vec2(7.0, 7.0)));
+        }
+        _ => {
+            line(at(-3.0, -3.0), at(3.0, 3.0));
+            line(at(-3.0, 3.0), at(3.0, -3.0));
         }
     }
 }

@@ -385,7 +385,7 @@ pub fn stop_running_gui(image: &Path) -> Result<usize> {
             stopped += 1;
         } else {
             return Err(err(
-                "stop TRusty Task Man",
+                "stop TaskDeck",
                 format!("process {pid} survived both close and terminate"),
             ));
         }

@@ -218,7 +218,7 @@ pub(super) fn require_installed_copy(exe: &Path) -> Result<()> {
     }
     Err(TmError::platform(
         "Task Manager replacement",
-        "only the installed TRusty Task Man can replace the Task Manager, because any program \
+        "only the installed TaskDeck can replace the Task Manager, because any program \
          could exchange a portable copy; run the setup first",
     ))
 }
@@ -295,13 +295,13 @@ fn launch_then_restore(original: &str) -> Result<()> {
         (Ok(()), Err(restore)) => Err(TmError::platform(
             "Windows Task Manager",
             format!(
-                "Task Manager was launched, but TRusty Task Man's interception could not be restored: {restore}"
+                "Task Manager was launched, but TaskDeck's interception could not be restored: {restore}"
             ),
         )),
         (Err(launch), Err(restore)) => Err(TmError::platform(
             "Windows Task Manager",
             format!(
-                "launch failed: {launch}; restoring TRusty Task Man's interception also failed: {restore}"
+                "launch failed: {launch}; restoring TaskDeck's interception also failed: {restore}"
             ),
         )),
     }

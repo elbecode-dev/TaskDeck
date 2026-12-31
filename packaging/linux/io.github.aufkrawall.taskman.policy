@@ -8,7 +8,7 @@
   systemd's own org.freedesktop.systemd1.manage-units for that.
 -->
 <policyconfig>
-  <vendor>TRusty Task Man</vendor>
+  <vendor>TaskDeck</vendor>
   <vendor_url>https://github.com/aufkrawall/taskman</vendor_url>
   <icon_name>io.github.aufkrawall.Taskman</icon_name>
 

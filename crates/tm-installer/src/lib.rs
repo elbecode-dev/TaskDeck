@@ -1,4 +1,4 @@
-//! tm-installer - the self-contained Windows setup for Task Man.
+//! tm-installer - the self-contained Windows setup for TaskDeck.
 //!
 //! `taskman-setup.exe` is a single file: the wizard plus an embedded,
 //! hash-verified payload archive (see [`payload`]). It installs to the

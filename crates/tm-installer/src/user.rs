@@ -173,7 +173,7 @@ impl InstallUser {
                 &mut process,
             );
             let _ = DestroyEnvironmentBlock(environment);
-            result.map_err(|e| error("launch TRusty Task Man as desktop user", e))?;
+            result.map_err(|e| error("launch TaskDeck as desktop user", e))?;
             Ok(Process {
                 process: handle::own(process.hProcess),
                 _thread: handle::own(process.hThread),
@@ -203,7 +203,7 @@ enum Elevation {
     Split,
 }
 
-/// Whether the captured token may start TRusty Task Man on the desktop.
+/// Whether the captured token may start TaskDeck on the desktop.
 ///
 /// - `Unelevated` always may: that is the shell's own token, whatever its
 ///   source.
@@ -213,7 +213,7 @@ enum Elevation {
 ///   context (LocalSystem, session 0) with no desktop to launch onto.
 /// - `Split` never may: that token is an elevation target (another
 ///   administrator, an over-the-shoulder consent), so launching with it would
-///   start TRusty Task Man as that administrator instead of the desktop user.
+///   start TaskDeck as that administrator instead of the desktop user.
 fn launchable(from_shell: bool, elevation: Elevation) -> bool {
     match elevation {
         Elevation::Unelevated => true,
@@ -230,7 +230,7 @@ fn require_launchable(from_shell: bool, elevation: Elevation) -> Result<()> {
     // everything is installed, so "start it from the Start menu" is the
     // actionable advice for both the wizard and a silent run.
     Err(error(
-        "start TRusty Task Man",
+        "start TaskDeck",
         if from_shell {
             "the desktop session is UAC-elevated, so setup will not start another \
              elevated copy; start it from the Start menu"

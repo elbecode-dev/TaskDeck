@@ -43,7 +43,7 @@ use crate::actions::{
 };
 
 pub const SERVICE_NAME: &str = "TaskmanCore";
-pub const SERVICE_DISPLAY_NAME: &str = "TRusty Task Man Core Service";
+pub const SERVICE_DISPLAY_NAME: &str = "TaskDeck Core Service";
 pub const SERVICE_EXE_NAME: &str = "taskman-service.exe";
 pub const GUI_EXE_NAME: &str = "taskman.exe";
 pub const SERVICE_LOG_FILE_PREFIX: &str = "taskman-service.log";
@@ -738,7 +738,7 @@ impl BrokerClient {
         })?;
         if !verify_pipe_server(server_pid, &expected)? {
             return Err(BrokerCallError::Rejected(
-                "named-pipe server is not the protected TRusty Task Man service".into(),
+                "named-pipe server is not the protected TaskDeck service".into(),
             ));
         }
         let payload = serde_json::to_vec(&request)
@@ -1660,7 +1660,7 @@ impl PlatformActions for BrokeredActions {
                 // Autostart is independent of the privileged boundary. A
                 // malformed/stale Run value must not make a completed service
                 // installation look as though it failed.
-                tracing::warn!(%error, "could not retarget existing TRusty Task Man autostart");
+                tracing::warn!(%error, "could not retarget existing TaskDeck autostart");
             }
             Ok(())
         } else {
@@ -3909,7 +3909,7 @@ pub fn run_broker(
             if broker_warning_allowed() {
                 tracing::warn!(pid, path = %client_path.display(), "broker rejected unexpected client image");
             }
-            reject_client(pipe, "client is not the protected TRusty Task Man GUI");
+            reject_client(pipe, "client is not the protected TaskDeck GUI");
             continue;
         }
         match work_tx.try_send(ClientWork {
@@ -4127,7 +4127,7 @@ pub fn redirect_to_installed_gui(args: &[String]) -> Result<bool> {
     {
         return Err(TmError::platform(
             "core service GUI redirect",
-            "the per-user marker does not name the protected TRusty Task Man executable",
+            "the per-user marker does not name the protected TaskDeck executable",
         ));
     }
     let mut current_file = pinned_source(&current)?;
@@ -4538,7 +4538,7 @@ fn ensure_data_directory(path: &Path, foreign: Foreign) -> Result<()> {
     Err(TmError::platform(
         "core service data directory",
         format!(
-            "{} was not created by an administrator; reinstall TRusty Task Man to replace it",
+            "{} was not created by an administrator; reinstall TaskDeck to replace it",
             path.display()
         ),
     ))
@@ -4983,7 +4983,7 @@ fn install(authorized_user_sid: &str) -> Result<()> {
     };
     service
         .set_description(
-            "Provides authenticated, allowlisted privileged process controls for TRusty Task Man.",
+            "Provides authenticated, allowlisted privileged process controls for TaskDeck.",
         )
         .map_err(|error| TmError::platform("service description", error.to_string()))?;
     // Plain auto-start, not delayed: the broker must be ready as soon as the

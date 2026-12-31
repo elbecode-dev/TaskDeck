@@ -27,6 +27,7 @@ mod dialogs;
 mod dwrite_reference;
 mod icon_cache;
 mod icons;
+mod rename;
 /// Headless CPU rendering of the real widgets; see the module docs.
 #[cfg(test)]
 mod render_snapshot;
@@ -465,6 +466,7 @@ fn run_gui(mock: bool, args: &[String]) {
         settings.window_size = sz;
     }
     tm_core::i18n::set_lang(settings.language.resolve());
+    tm_core::app_name::set_custom(&settings.custom_name);
     // Coerce only the value actually used on this platform. Rewriting the
     // stored setting would silently destroy an explicit choice (a v0.1.31
     // `compatibility`/OpenGL preference on Windows) and make it unrecoverable

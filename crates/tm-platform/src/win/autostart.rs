@@ -103,7 +103,7 @@ fn read_string(root: &Key, key: &str, name: &str) -> Result<Option<String>> {
         Text::Text(text) => Ok(Some(text)),
         Text::Unreadable => Err(TmError::platform(
             "RegQueryValueExW(Run)",
-            "existing TRusty Task Man startup value is malformed or unreadable",
+            "existing TaskDeck startup value is malformed or unreadable",
         )),
     }
 }
@@ -127,8 +127,8 @@ fn registered_start_minimized(
         Ok(false)
     } else {
         Err(TmError::platform(
-            "retarget TRusty Task Man autostart",
-            "the existing Run value is not owned by this TRusty Task Man executable",
+            "retarget TaskDeck autostart",
+            "the existing Run value is not owned by this TaskDeck executable",
         ))
     }
 }

@@ -237,6 +237,8 @@ pub struct Settings {
     pub sidebar_collapsed: bool,
     /// UI language; `System` follows the OS display language.
     pub language: crate::i18n::LangChoice,
+    /// The name the user gave the program; empty keeps the default one.
+    pub custom_name: String,
     /// User-resized column widths per table, keyed by stable column id:
     /// `table id -> column id -> width`.
     pub col_widths: BTreeMap<String, BTreeMap<String, f32>>,
@@ -356,6 +358,7 @@ impl Default for Settings {
             default_start_page: "processes".into(),
             sidebar_collapsed: false,
             language: Default::default(),
+            custom_name: String::new(),
             col_widths: BTreeMap::new(),
             col_visible: BTreeMap::new(),
             col_order: BTreeMap::new(),
@@ -965,6 +968,9 @@ impl Settings {
         {
             s.language = v;
         }
+        if let Some(v) = get("general", "custom_name") {
+            s.custom_name = crate::app_name::sanitize(v);
+        }
         if let Some(v) = get("general", "perf_card_width")
             .and_then(|v| parse_f32(v))
             .filter(|v| *v >= 100.0 && *v <= 2000.0)
@@ -1254,6 +1260,7 @@ impl Settings {
         let g = &[
             ("save_config", self.save_config.to_string()),
             ("language", self.language.as_cfg().to_string()),
+            ("custom_name", crate::app_name::sanitize(&self.custom_name)),
             ("theme", self.theme.as_cfg().to_string()),
             ("update_speed", self.update_speed.as_cfg().to_string()),
             ("always_on_top", self.always_on_top.to_string()),

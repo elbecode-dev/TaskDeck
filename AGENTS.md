@@ -1,6 +1,7 @@
 # Agent Instructions
 
-The program is called **TRusty Task Man** (`tm_core::APP_NAME`). Use that name
+The program is called **TaskDeck** (`tm_core::APP_NAME`; TRusty Task Man
+up to 0.1.49). Use that name
 in everything a user sees. Files, folders, registry keys, the service, trace
 sessions and packages keep `taskman`/`TaskMan`, because installed copies are
 found by those names. The wiki and code comments may say TaskMan for short.
