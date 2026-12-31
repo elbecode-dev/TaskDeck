@@ -281,6 +281,21 @@ Both ARM64 artifacts are built by default:
 
 ## Publishing a release
 
+### TaskDeck releases (the fork)
+
+Publish to `elbecode-dev/TaskDeck` (`-R elbecode-dev/TaskDeck`), never to
+`aufkrawall/taskman`; the steps further down are inherited from upstream and
+name its repository. TaskDeck 1.0.0 shipped only the pacman package and its
+`.sha256`. Never upload a package straight from a local `makepkg` run:
+
+- A host `makepkg.conf` may set `target-cpu=native` / `-march=native`
+  (CachyOS does). Build with a `--config` file that sources the system one and
+  resets `CFLAGS`, `CXXFLAGS` and `RUSTFLAGS` to plain `x86-64`.
+- `.BUILDINFO` lists every package installed on the build machine. Run with
+  `PACMAN=true ... --nodeps` so the list stays empty, and check it.
+
+### Upstream procedure
+
 1. `main` must be green: `python build.py --check` locally (the CI workflow
    runs the same command with `--allow-missing`, because a GitHub runner has no
    WSL distro for the distro packages and is not expected to leave a complete
