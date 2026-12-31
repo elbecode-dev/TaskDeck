@@ -98,6 +98,9 @@ pub struct CpuInfo {
     pub l3_kb: u64,
     /// "Enabled" / "Disabled" / "Unknown" — hardware virtualization state.
     pub virtualization: String,
+    /// Package temperature in °C; `None` where no sensor reports it.
+    #[serde(default)]
+    pub temperature_c: Option<f32>,
 }
 
 // ---------------------------------------------------------------- memory

@@ -2,7 +2,20 @@
 
 ## Unreleased
 
+### New
+
+- **Enable and disable services (Linux):** Toolbar buttons and the context menu of the Services page switch whether a service starts with the system. Polkit asks for the password, and disabling asks for confirmation first.
+- **Service log (Linux):** In windows from 1420 points wide, selecting a service shows its newest 30 journal lines in the right-hand column.
+- **Processor temperature (Linux):** Shown on the CPU card and page where the kernel exposes a sensor.
+- **CPU view switch:** Two buttons above the CPU graph switch between the overall graph and one graph per logical processor; this was only in the right-click menu before.
+
 ### Improved
+
+- **Services table:** Startup types are translated, with the systemd term in the tooltip. Names have more room and are cut in the middle, and status and startup type stay on screen in small windows.
+- **Users and Startup tables:** A narrow Status column on Users keeps every value column on screen, and long startup entry names are no longer cut off.
+- **Details memory:** The memory columns use the same MB and GB format as the Processes page.
+- **Performance cards:** Drives lead with their device name, and graphics graphs use a calm blue instead of orange.
+- **Menu wording:** "Beenden erzwingen", "Prozessbaum beenden" and "Dateipfad öffnen" in the German process menus.
 
 - **Gliding graphs:** Performance graphs, the sidebar previews and the process I/O graphs scroll continuously between two measurements instead of jumping once per update, and draw rounded curves. Network and disk graphs rescale smoothly, and the memory composition bar slides to its new values. The graphs run one update interval behind, and redrawing them uses more processor time while they are visible.
 - **Larger text:** All lists, menus and dialogs use bigger text, and list rows are taller.
@@ -31,6 +44,9 @@
 - **Program icons (Linux):** More processes find their application's icon, including helper programs and scripts.
 - **App history:** Two programs with the same name show their folder, and the space around the clear button is even.
 - **Startup apps:** Entries the running desktop never starts (`OnlyShowIn` / `NotShowIn`) are no longer listed as enabled.
+- **Virtualization (Linux):** Switched off in the firmware it reads "Disabled" instead of "—".
+- **Platform column (Linux):** Protected system programs such as KWin or the Polkit agent show their bit width.
+- **Details header:** The tree symbol scrolls with the Name column instead of covering other headers.
 - **Small windows:** Processes keeps CPU and Memory visible, the Performance cards make room for the graph, and the device name no longer overlaps the page title.
 - **Shortcut help:** The arrow keys show as arrows instead of empty boxes.
 - **Wording:** "Unknown" virtualization shows as "—", and App history no longer mentions Windows.

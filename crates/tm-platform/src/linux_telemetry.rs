@@ -406,17 +406,56 @@ pub fn elf_is_32bit(header: &[u8]) -> Option<bool> {
     }
 }
 
-/// Hardware virtualization state from `/proc/cpuinfo`: `"Enabled"` when the
-/// CPU advertises VT-x (`vmx`) or AMD-V (`svm`) — the kernel hides both flags
-/// when the firmware disables the feature — and `"Unknown"` otherwise, since a
-/// missing flag cannot tell "disabled in firmware" from "not supported".
+/// VT-x / AMD-V as `/proc/cpuinfo` shows it. An Intel or AMD processor that
+/// runs on real hardware and lists neither flag has it switched off in the
+/// firmware; in a virtual machine or on other architectures nothing is known.
 pub fn virtualization_from_cpuinfo(cpuinfo: &str) -> &'static str {
-    let enabled = cpuinfo
-        .lines()
-        .filter(|line| line.starts_with("flags"))
-        .filter_map(|line| line.split_once(':'))
-        .any(|(_, flags)| flags.split_whitespace().any(|f| f == "vmx" || f == "svm"));
-    if enabled { "Enabled" } else { "Unknown" }
+    let field = |name: &'static str| {
+        cpuinfo
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .filter(move |(key, _)| key.trim() == name)
+            .map(|(_, value)| value.trim())
+    };
+    let has = |wanted: &[&str]| {
+        field("flags").any(|flags| flags.split_whitespace().any(|f| wanted.contains(&f)))
+    };
+    if has(&["vmx", "svm"]) {
+        "Enabled"
+    } else if field("vendor_id").any(|v| v == "GenuineIntel" || v == "AuthenticAMD")
+        && field("flags").next().is_some()
+        && !has(&["hypervisor"])
+    {
+        "Disabled"
+    } else {
+        "Unknown"
+    }
+}
+
+/// The hwmon file holding the processor's package temperature: AMD's `Tdie` or
+/// `Tctl`, Intel's `Package id 0`, on the chips that are processor sensors.
+pub fn cpu_temperature_sensor(hwmon: &Path) -> Option<PathBuf> {
+    let mut chips: Vec<PathBuf> = std::fs::read_dir(hwmon)
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .collect();
+    chips.sort();
+    chips.into_iter().find_map(|chip| {
+        let name = std::fs::read_to_string(chip.join("name")).ok()?;
+        if !matches!(name.trim(), "k10temp" | "zenpower" | "coretemp") {
+            return None;
+        }
+        let labelled = |wanted: &str| {
+            (1..=32).find_map(|n| {
+                let label = std::fs::read_to_string(chip.join(format!("temp{n}_label"))).ok()?;
+                (label.trim() == wanted).then(|| chip.join(format!("temp{n}_input")))
+            })
+        };
+        labelled("Tdie")
+            .or_else(|| labelled("Tctl"))
+            .or_else(|| labelled("Package id 0"))
+            .or_else(|| Some(chip.join("temp1_input")).filter(|file| file.exists()))
+    })
 }
 
 /// Whether a `/proc/<pid>/status` record describes an unprivileged process
@@ -577,6 +616,19 @@ pub fn untruncated_comm(comm: &str, exe: Option<&Path>, command_line: Option<&st
         .chain(argv_names)
         .find(|candidate| candidate.len() > comm.len() && candidate.starts_with(comm))
         .unwrap_or_else(|| comm.to_string())
+}
+
+/// The program a command line names, for a process whose executable link is
+/// hidden (capability or setuid binaries, non-dumpable agents). Only a full
+/// path below `/usr` whose file name begins with the kernel's `comm` counts: a
+/// rewritten title or a bare name says nothing certain.
+pub fn named_program<'a>(comm: &str, command_line: &'a str) -> Option<&'a Path> {
+    let path = Path::new(command_line.split_whitespace().next()?);
+    let below_usr = path.starts_with("/usr")
+        && !path
+            .components()
+            .any(|part| part == std::path::Component::ParentDir);
+    (below_usr && path.file_name()?.to_str()?.starts_with(comm)).then_some(path)
 }
 
 /// Lifetime I/O counters of one process (`/proc/<pid>/io`).
@@ -869,6 +921,11 @@ Committed_AS:   12345 kB
             "Unknown"
         );
         assert_eq!(virtualization_from_cpuinfo("model name : svm\n"), "Unknown");
+        // Real hardware without the flag: switched off in the firmware.
+        let amd = "vendor_id\t: AuthenticAMD\nflags\t\t: fpu sse\n";
+        assert_eq!(virtualization_from_cpuinfo(amd), "Disabled");
+        let guest = "vendor_id\t: AuthenticAMD\nflags\t\t: fpu hypervisor\n";
+        assert_eq!(virtualization_from_cpuinfo(guest), "Unknown");
     }
 
     #[test]
@@ -1334,5 +1391,48 @@ VmData:\t 300000 kB
         assert_eq!(s.real_uid, Some(1000));
         assert_eq!(s.peak_bytes, Some(412_345 * 1024));
         assert_eq!(s.commit_bytes, Some(300_000 * 1024));
+    }
+
+    #[test]
+    fn only_a_full_system_path_matching_comm_names_the_program() {
+        let agent = "/usr/lib/polkit-kde-authentication-agent-1";
+        assert_eq!(
+            named_program("polkit-kde-auth", agent),
+            Some(Path::new(agent))
+        );
+        assert_eq!(
+            named_program("kwin_wayland", "/usr/bin/kwin_wayland --libinput"),
+            Some(Path::new("/usr/bin/kwin_wayland"))
+        );
+        for (comm, line) in [
+            ("dbus-broker", "dbus-broker --log 4"),
+            ("sshd", "sshd: user@pts/0"),
+            ("bash", "/usr/bin/zsh"),
+            ("tool", "/home/me/tool"),
+            ("tool", "/usr/../home/me/tool"),
+            ("tool", ""),
+        ] {
+            assert_eq!(named_program(comm, line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn the_processor_sensor_is_picked_by_chip_and_label() {
+        let root = std::env::temp_dir().join(format!("tm-hwmon-{}", std::process::id()));
+        let write = |chip: &str, file: &str, text: &str| {
+            std::fs::create_dir_all(root.join(chip)).expect("test dir");
+            std::fs::write(root.join(chip).join(file), text).expect("test file");
+        };
+        write("hwmon0", "name", "nvme\n");
+        write("hwmon0", "temp1_input", "40000\n");
+        assert_eq!(cpu_temperature_sensor(&root), None);
+        write("hwmon2", "name", "k10temp\n");
+        write("hwmon2", "temp1_label", "Tccd1\n");
+        write("hwmon2", "temp3_label", "Tctl\n");
+        assert_eq!(
+            cpu_temperature_sensor(&root),
+            Some(root.join("hwmon2/temp3_input"))
+        );
+        std::fs::remove_dir_all(&root).expect("clean up");
     }
 }

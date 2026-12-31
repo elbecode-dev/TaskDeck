@@ -1012,7 +1012,7 @@ fn format_field<'a>(p: &'a ProcessEntry, cid: ColumnId) -> std::borrow::Cow<'a, 
         ColumnId::Cpu => p.cpu_pct.map_or(Cow::Borrowed("—"), |v| {
             Cow::Owned(format::format_cpu_detail(v))
         }),
-        ColumnId::Memory => Cow::Owned(format::format_k(p.mem_bytes)),
+        ColumnId::Memory => Cow::Owned(format::format_memory_cell(p.mem_bytes)),
         ColumnId::Network => option_rate_cow(process_network_rate(p)),
         ColumnId::NetworkReceive => option_rate_cow(p.net_recv_bps),
         ColumnId::NetworkSend => option_rate_cow(p.net_sent_bps),
@@ -1629,16 +1629,16 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
             .iter()
             .position(|spec| spec.cid == ColumnId::Name)
     {
-        let cell = table.col_rect(name_pos, header_rect);
-        crate::icons::draw_at(
-            ui,
-            egui::Rect::from_center_size(
-                egui::Pos2::new(cell.right() - 14.0, cell.center().y),
-                egui::vec2(14.0, 14.0),
-            ),
-            Icon::Hierarchy,
-            pal.text_dim,
+        // The header scrolls sideways with the rows; the glyph has to as well.
+        let scrolled = egui::vec2(-tablekit::scroll_x(ui.ctx(), "details"), 0.0);
+        let cell = table.col_rect(name_pos, header_rect).translate(scrolled);
+        let glyph = egui::Rect::from_center_size(
+            egui::Pos2::new(cell.right() - 14.0, cell.center().y),
+            egui::vec2(14.0, 14.0),
         );
+        if header_rect.contains_rect(glyph) {
+            crate::icons::draw_at(ui, glyph, Icon::Hierarchy, pal.text_dim);
+        }
     }
 
     if let Some(display_idx) = clicked
@@ -2117,7 +2117,7 @@ fn priority_label(p: PriorityClass) -> &'static str {
 
 fn opt_u64_bytes_cow(v: Option<u64>) -> std::borrow::Cow<'static, str> {
     v.map_or(std::borrow::Cow::Borrowed("—"), |b| {
-        std::borrow::Cow::Owned(format::format_k(b))
+        std::borrow::Cow::Owned(format::format_memory_cell(b))
     })
 }
 

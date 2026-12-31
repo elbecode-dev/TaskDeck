@@ -82,6 +82,52 @@ impl CachedUnit {
 /// Unit name → properties from the last `systemctl show` that covered it.
 static UNIT_PROPERTIES: Mutex<Option<HashMap<String, CachedUnit>>> = Mutex::new(None);
 
+/// Drop one unit's cached properties: enabling or disabling it changes them
+/// without changing anything the listing shows.
+pub(super) fn forget_properties(unit: &str) {
+    if let Some(cache) = tm_core::sync::lock(&UNIT_PROPERTIES).as_mut() {
+        cache.remove(unit);
+    }
+}
+
+/// The newest `lines` journal lines of one unit, oldest first. Without access
+/// to the system journal the answer is empty, not an error.
+pub(super) fn unit_log(unit: &str, lines: usize) -> Result<Vec<String>> {
+    const WHAT: &str = "journalctl";
+    crate::linux_action_support::validate_service_unit(unit)
+        .map_err(|error| TmError::platform(WHAT, error))?;
+    let journalctl = trusted_system_tool("journalctl")?;
+    let count = format!("--lines={lines}");
+    let unit = format!("--unit={unit}");
+    let arguments = [
+        "--no-pager",
+        "--quiet",
+        "--no-hostname",
+        "--output=short",
+        &count,
+        &unit,
+    ];
+    let out = run_systemctl(&journalctl, &arguments, QUERY_DEADLINE, WHAT)?;
+    if !out.status.success() {
+        let detail = first_line(&out.stderr).unwrap_or_else(|| out.status.to_string());
+        return Err(TmError::platform(WHAT, detail));
+    }
+    Ok(log_lines(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Journal output as display lines: no control characters, bounded length.
+fn log_lines(text: &str) -> Vec<String> {
+    const LONGEST: usize = 400;
+    text.lines()
+        .map(|line| {
+            line.chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(LONGEST)
+                .collect()
+        })
+        .collect()
+}
+
 /// Properties `list-units` does not print: the main PID, the enablement state
 /// and the account.
 ///
@@ -345,6 +391,8 @@ pub(crate) fn control_unit_direct(unit: &str, action: ServiceAction) -> Result<(
         Start => "start",
         Stop => "stop",
         Restart => "restart",
+        Enable => "enable",
+        Disable => "disable",
     };
     let systemctl = systemctl_path()?;
     let out = run_systemctl(
@@ -595,5 +643,13 @@ mod tests {
         assert!(!is_permission_failure(
             "Unit missing.service could not be found."
         ));
+    }
+
+    #[test]
+    fn journal_lines_lose_control_characters_and_overlong_tails() {
+        let text = format!("a\tb\u{1b}[31m\n{}", "x".repeat(900));
+        let lines = log_lines(&text);
+        assert_eq!(lines[0], "a b [31m");
+        assert_eq!(lines[1].len(), 400);
     }
 }

@@ -21,13 +21,13 @@ pub(crate) const COLUMN_IDS: [&str; 7] = [
 
 fn columns() -> Vec<TmColumn> {
     vec![
-        TmColumn::text("name", i18n::tr(K::ColName), 220.0),
-        TmColumn::num("pid", i18n::tr(K::ColPid), 80.0),
-        TmColumn::text("desc", i18n::tr(K::ColDescription), 380.0),
-        TmColumn::text("status", i18n::tr(K::ColStatus), 115.0),
-        TmColumn::text("startup", i18n::tr(K::ColStartupType), 175.0),
-        TmColumn::text("account", i18n::tr(K::ColAccount), 175.0),
-        TmColumn::text("group", i18n::tr(K::ColGroup), 135.0),
+        TmColumn::text("name", i18n::tr(K::ColName), 330.0),
+        TmColumn::num("pid", i18n::tr(K::ColPid), 70.0),
+        TmColumn::text("desc", i18n::tr(K::ColDescription), 330.0),
+        TmColumn::text("status", i18n::tr(K::ColStatus), 140.0),
+        TmColumn::text("startup", i18n::tr(K::ColStartupType), 130.0),
+        TmColumn::text("account", i18n::tr(K::ColAccount), 100.0),
+        TmColumn::text("group", i18n::tr(K::ColGroup), 80.0),
     ]
 }
 
@@ -43,6 +43,7 @@ pub(crate) fn matches_search(q: &search::Query, s: &ServiceInfo) -> bool {
         s.description.as_str(),
         s.group.as_str(),
         s.startup_type.as_str(),
+        startup_label(i18n::lang(), &s.startup_type),
         s.account.as_str(),
         pid.as_str(),
     ])
@@ -148,7 +149,7 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
         ensure_fresh(app, &frame_ctx);
     }
 
-    let selected_status = {
+    let (selected_status, selected_startup) = {
         let guard = tm_core::sync::lock(&app.shared.services_cache);
         guard
             .as_ref()
@@ -157,7 +158,8 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                     .as_ref()
                     .and_then(|name| c.items.iter().find(|s| &s.name == name))
             })
-            .map(|s| s.status)
+            .map(|s| (s.status, s.startup_type.clone()))
+            .unzip()
     };
     let can_control = app.actions.capabilities().services_control;
 
@@ -169,6 +171,32 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
             let busy = app.shared.service_control_busy();
             let running = selected_status == Some(ServiceStatus::Running);
             let stopped = selected_status == Some(ServiceStatus::Stopped);
+            // Buttons are laid out from the right.
+            if cfg!(target_os = "linux") {
+                if crate::app_ui::header_cmd_button(
+                    ui,
+                    &pal,
+                    Icon::SlashCircle,
+                    i18n::tr(K::DisableService),
+                    selected_startup.as_deref().is_some_and(can_disable) && !busy && can_control,
+                ) {
+                    control(
+                        app,
+                        &frame_ctx,
+                        tm_platform::actions::ServiceAction::Disable,
+                    );
+                }
+                if crate::app_ui::header_cmd_button(
+                    ui,
+                    &pal,
+                    Icon::Check,
+                    i18n::tr(K::EnableService),
+                    selected_startup.as_deref().is_some_and(can_enable) && !busy && can_control,
+                ) {
+                    control(app, &frame_ctx, tm_platform::actions::ServiceAction::Enable);
+                }
+                crate::app_ui::vsep(ui, &pal);
+            }
             if crate::app_ui::header_cmd_button(
                 ui,
                 &pal,
@@ -322,7 +350,7 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                 "",
                 s.display_name.as_str(),
                 status_label(app.lang(), s.status),
-                s.startup_type.as_str(),
+                startup_label(app.lang(), &s.startup_type),
                 s.account.as_str(),
                 s.group.as_str(),
             ];
@@ -337,6 +365,12 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
     }
 
     let avail = crate::widgets::tablekit::table_avail(ui);
+    // Status and startup type stay on screen: the description gives way first,
+    // and takes what a wide window leaves.
+    table.fit_labels(ui);
+    let rest: f32 = (3..table.cols.len()).map(|i| table.col_width(i)).sum();
+    table.fit_leading(avail - 1.0, rest, &[(2, 180.0), (1, 60.0), (0, 240.0)]);
+    table.stretch_column(2, avail - 1.0);
     let clicked = tablekit::scrolled_rows(
         "services",
         ui,
@@ -362,10 +396,14 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                 );
                 crate::icons::draw_at(ui, icon_rect, Icon::Properties, pal.text_dim);
                 let name_rect = table.col_rect(0, rect);
+                let shown = elide_middle(&s.name, name_rect.width() - 62.0, |text| {
+                    tablekit::text_width(ui, text, tablekit::FONT_ROW)
+                });
+                let name_truncated = shown != s.name;
                 ui.painter_at(name_rect).text(
                     egui::Pos2::new(name_rect.left() + 56.0, rect.center().y),
                     egui::Align2::LEFT_CENTER,
-                    &s.name,
+                    shown,
                     egui::FontId::proportional(tablekit::FONT_ROW),
                     pal.text,
                 );
@@ -381,14 +419,14 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                 );
                 let display_truncated = table.text_cell(ui, rect, 2, &s.display_name, &pal, false);
                 table.text_cell(ui, rect, 3, status_label(app.lang(), s.status), &pal, false);
-                let startup_truncated = table.text_cell(
+                table.text_cell(
                     ui,
                     rect,
                     4,
                     if s.startup_type.is_empty() {
                         "—"
                     } else {
-                        &s.startup_type
+                        startup_label(app.lang(), &s.startup_type)
                     },
                     &pal,
                     s.startup_type.is_empty(),
@@ -412,10 +450,13 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                 let pointer = ui.ctx().pointer_latest_pos();
                 let over =
                     |col: usize| pointer.is_some_and(|p| table.col_rect(col, rect).contains(p));
-                let resp = if display_truncated && over(2) {
+                let resp = if name_truncated && over(0) {
+                    resp.on_hover_text(s.name.as_str())
+                } else if display_truncated && over(2) {
                     resp.on_hover_text(s.display_name.as_str())
-                } else if startup_truncated && over(4) {
-                    resp.on_hover_text(s.startup_type.as_str())
+                } else if !s.startup_type.is_empty() && over(4) {
+                    // The word systemd itself uses, next to the translation.
+                    resp.on_hover_text(format!("systemd: {}", s.startup_type))
                 } else if account_truncated && over(5) {
                     resp.on_hover_text(s.account.as_str())
                 } else if group_truncated && over(6) {
@@ -498,6 +539,33 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                         control(app, &mctx, tm_platform::actions::ServiceAction::Restart);
                         ui.close();
                     }
+                    if cfg!(target_os = "linux") {
+                        menu::separator(ui);
+                        for (label, action, offered, tip) in [
+                            (
+                                K::EnableService,
+                                tm_platform::actions::ServiceAction::Enable,
+                                can_enable(&s.startup_type),
+                                K::ServiceNotDisabled,
+                            ),
+                            (
+                                K::DisableService,
+                                tm_platform::actions::ServiceAction::Disable,
+                                can_disable(&s.startup_type),
+                                K::ServiceNotEnabled,
+                            ),
+                        ] {
+                            let enabled = offered && !busy && can_control;
+                            if menu::item_enabled(ui, i18n::tr(label), enabled)
+                                .on_disabled_hover_text(state_tip(tip))
+                                .clicked()
+                            {
+                                app.services_selected_name = Some(s.name.clone());
+                                control(app, &mctx, action);
+                                ui.close();
+                            }
+                        }
+                    }
                     menu::separator(ui);
                     if let Some(pid) = s.pid
                         && menu::item(ui, i18n::tr(K::GoToDetails)).clicked()
@@ -562,7 +630,10 @@ fn compare_services(a: &ServiceInfo, b: &ServiceInfo, sort: tablekit::SortState)
         1 => a.pid.cmp(&b.pid),
         2 => tablekit::cmp_ignore_case(&a.display_name, &b.display_name),
         3 => service_status_rank(a.status).cmp(&service_status_rank(b.status)),
-        4 => tablekit::cmp_ignore_case(&a.startup_type, &b.startup_type),
+        4 => tablekit::cmp_ignore_case(
+            startup_label(i18n::lang(), &a.startup_type),
+            startup_label(i18n::lang(), &b.startup_type),
+        ),
         5 => tablekit::cmp_ignore_case(&a.account, &b.account),
         _ => tablekit::cmp_ignore_case(&a.group, &b.group),
     };
@@ -581,6 +652,61 @@ pub(crate) fn service_status_rank(status: ServiceStatus) -> u8 {
         ServiceStatus::Stopped => 6,
         ServiceStatus::Unknown => 7,
     }
+}
+
+/// systemd's `UnitFileState` in the interface language. Anything else, such as
+/// another platform's own wording, passes through unchanged.
+pub(crate) fn startup_label(lang: Lang, raw: &str) -> &str {
+    if lang != Lang::De {
+        return raw;
+    }
+    match raw {
+        "enabled" => "Aktiviert",
+        "enabled-runtime" => "Aktiviert (Laufzeit)",
+        "disabled" => "Deaktiviert",
+        "static" => "Statisch",
+        "generated" => "Generiert",
+        "masked" | "masked-runtime" => "Maskiert",
+        "indirect" => "Indirekt",
+        "alias" => "Alias",
+        "linked" | "linked-runtime" => "Verknüpft",
+        "transient" => "Flüchtig",
+        other => other,
+    }
+}
+
+/// Which `UnitFileState`s `systemctl enable` and `disable` can change. Static,
+/// generated and masked units have no switch.
+pub(crate) fn can_enable(startup: &str) -> bool {
+    matches!(startup, "disabled" | "indirect")
+}
+
+pub(crate) fn can_disable(startup: &str) -> bool {
+    matches!(startup, "enabled" | "enabled-runtime")
+}
+
+/// `text` cut in the middle to fit `max` wide: unit names differ at both ends.
+fn elide_middle(text: &str, max: f32, width: impl Fn(&str) -> f32) -> std::borrow::Cow<'_, str> {
+    if width(text) <= max {
+        return text.into();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let cut = |keep: usize| -> String {
+        let head: String = chars[..keep - keep / 2].iter().collect();
+        let tail: String = chars[chars.len() - keep / 2..].iter().collect();
+        format!("{head}…{tail}")
+    };
+    // The longest cut that still fits.
+    let (mut fits, mut too_long) = (0, chars.len());
+    while fits + 1 < too_long {
+        let mid = (fits + too_long) / 2;
+        if width(&cut(mid)) <= max {
+            fits = mid;
+        } else {
+            too_long = mid;
+        }
+    }
+    cut(fits).into()
 }
 
 pub(crate) fn status_label(lang: Lang, st: ServiceStatus) -> &'static str {
@@ -604,7 +730,9 @@ pub(crate) fn status_label(lang: Lang, st: ServiceStatus) -> &'static str {
 fn control(app: &mut TaskManApp, ctx: &egui::Context, action: tm_platform::actions::ServiceAction) {
     if matches!(
         action,
-        tm_platform::actions::ServiceAction::Stop | tm_platform::actions::ServiceAction::Restart
+        tm_platform::actions::ServiceAction::Stop
+            | tm_platform::actions::ServiceAction::Restart
+            | tm_platform::actions::ServiceAction::Disable
     ) {
         if let Some(name) = app.services_selected_name.clone() {
             app.pending_service_control = Some((name, action));
@@ -686,13 +814,19 @@ pub fn control_confirm_dialog(app: &mut TaskManApp, ctx: &egui::Context, pal: &t
         tm_platform::actions::ServiceAction::Stop => i18n::tr(K::StopService),
         tm_platform::actions::ServiceAction::Restart => i18n::tr(K::RestartService),
         tm_platform::actions::ServiceAction::Start => i18n::tr(K::StartService),
+        tm_platform::actions::ServiceAction::Enable => i18n::tr(K::EnableService),
+        tm_platform::actions::ServiceAction::Disable => i18n::tr(K::DisableService),
     };
     let body = match action {
         tm_platform::actions::ServiceAction::Stop => i18n::trf(K::ServiceStopConfirm, &[&display]),
         tm_platform::actions::ServiceAction::Restart => {
             i18n::trf(K::ServiceRestartConfirm, &[&display])
         }
-        tm_platform::actions::ServiceAction::Start => String::new(),
+        tm_platform::actions::ServiceAction::Disable => {
+            i18n::trf(K::ServiceDisableConfirm, &[&display])
+        }
+        tm_platform::actions::ServiceAction::Start
+        | tm_platform::actions::ServiceAction::Enable => String::new(),
     };
 
     let restore_id = egui::Id::unique("svc-confirm-restore-focus");
@@ -944,5 +1078,30 @@ mod tests {
         );
         // An empty list has nothing to select.
         assert_eq!(next_selected_name(&[], Some("alpha"), next, 2), None);
+    }
+
+    #[test]
+    fn startup_types_are_translated_and_long_names_keep_both_ends() {
+        assert_eq!(startup_label(Lang::De, "enabled"), "Aktiviert");
+        assert_eq!(startup_label(Lang::De, "static"), "Statisch");
+        assert_eq!(startup_label(Lang::De, "Automatisch"), "Automatisch");
+        assert_eq!(startup_label(Lang::En, "disabled"), "disabled");
+        let width = |text: &str| text.chars().count() as f32;
+        assert_eq!(elide_middle("ssh.service", 20.0, width), "ssh.service");
+        let cut = elide_middle("dirmngr@etc-pacman.d-gnupg.service", 15.0, width);
+        assert_eq!(cut.chars().count(), 15);
+        assert!(
+            cut.starts_with("dirmngr") && cut.ends_with("service"),
+            "{cut}"
+        );
+    }
+
+    #[test]
+    fn only_switchable_units_offer_enable_or_disable() {
+        for state in ["static", "generated", "masked", "alias", "transient", ""] {
+            assert!(!can_enable(state) && !can_disable(state), "{state}");
+        }
+        assert!(can_enable("disabled") && !can_disable("disabled"));
+        assert!(can_disable("enabled") && !can_enable("enabled"));
     }
 }

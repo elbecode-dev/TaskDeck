@@ -143,6 +143,7 @@ pub fn control_service(name: &str, action: crate::actions::ServiceAction) -> Res
         Start => scm::SERVICE_START | scm::SERVICE_QUERY_STATUS,
         Stop => scm::SERVICE_STOP | scm::SERVICE_QUERY_STATUS,
         Restart => scm::SERVICE_START | scm::SERVICE_STOP | scm::SERVICE_QUERY_STATUS,
+        Enable | Disable => return Err(TmError::Unsupported("service enablement")),
     };
     let service = open_manager()?
         .open(name, access)
@@ -188,6 +189,7 @@ fn execute_service_action<E>(
             start_service("StartServiceW(restart)")?;
             wait_for_state(&[scm::SERVICE_RUNNING.0], 10)?;
         }
+        Enable | Disable => return Err(TmError::Unsupported("service enablement")),
     }
     Ok(())
 }

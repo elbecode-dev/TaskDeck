@@ -112,6 +112,8 @@ pub(crate) fn invocation_args(action: &PrivilegedAction) -> Result<Vec<String>, 
                 ServiceAction::Start => "service-start",
                 ServiceAction::Stop => "service-stop",
                 ServiceAction::Restart => "service-restart",
+                ServiceAction::Enable => "service-enable",
+                ServiceAction::Disable => "service-disable",
             };
             args.push(format!("{ACTION_ARG}{verb}"));
             args.push(format!("{UNIT_ARG}{unit}"));
@@ -278,6 +280,8 @@ pub(crate) fn parse_privileged_action(args: &[String]) -> Result<PrivilegedActio
         "service-start" => service(unit, ServiceAction::Start),
         "service-stop" => service(unit, ServiceAction::Stop),
         "service-restart" => service(unit, ServiceAction::Restart),
+        "service-enable" => service(unit, ServiceAction::Enable),
+        "service-disable" => service(unit, ServiceAction::Disable),
         "kill" | "kill-force" => {
             process_action(kind, pid, start_ticks).map(|(pid, start_ticks)| {
                 PrivilegedAction::Kill {

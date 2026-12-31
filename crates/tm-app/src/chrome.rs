@@ -2,15 +2,19 @@
 //! device meters in the sidebar and the inspector column on the right.
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, vec2,
 };
 use tm_core::format;
 use tm_core::i18n::{self, K, Lang};
-use tm_core::model::{ProcessEntry, Snapshot};
+use tm_core::model::{ProcessEntry, ServiceInfo, Snapshot};
 
-use crate::app::{ProcessIdentity, Tab, TaskManApp};
+use crate::app::{InFlight, ProcessIdentity, Tab, TaskManApp};
+use crate::tabs::services;
 use crate::theme::{Palette, font_display, font_semibold, font_small};
 
 /// Space between the floating panels and around them.
@@ -21,6 +25,11 @@ const CARD_RADIUS: f32 = 10.0;
 pub const INSPECTOR_W: f32 = 248.0;
 /// Narrower windows keep their whole width for the page.
 pub const INSPECTOR_MIN_WINDOW_W: f32 = 1420.0;
+/// Wider while it shows a service's log, whose lines are long.
+const INSPECTOR_LOG_W: f32 = 340.0;
+const LOG_LINES: usize = 30;
+/// How old the shown log may get before it is read again.
+const LOG_REFRESH: Duration = Duration::from_secs(5);
 
 /// Width of the label column of the inspector's facts.
 const LABEL_W: f32 = 82.0;
@@ -546,6 +555,15 @@ pub struct Inspector {
     key: Option<(u64, Vec<ProcessIdentity>, Tab)>,
     selected: Option<Totals>,
     top: Vec<Consumer>,
+    /// The journal of the selected service, read off the UI thread.
+    log: Arc<Mutex<Option<ServiceLog>>>,
+    log_fetch: InFlight,
+}
+
+struct ServiceLog {
+    unit: String,
+    lines: Result<Arc<[String]>, String>,
+    read_at: Instant,
 }
 
 fn totals(snap: &Snapshot, pids: &HashSet<u32>, primary: u32) -> Option<Totals> {
@@ -631,18 +649,30 @@ pub fn inspector_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palet
         return;
     }
     refresh(app);
+    let service = selected_service(app);
+    let width = if service.is_some() {
+        INSPECTOR_LOG_W
+    } else {
+        INSPECTOR_W
+    };
     let outer = egui::Margin {
         left: 0,
         right: GAP,
         top: 0,
         bottom: GAP,
     };
-    egui::Panel::right(egui::Id::unique("inspector"))
+    // A panel per width: egui remembers a panel's size under its id.
+    let id = egui::Id::unique(("inspector", service.is_some()));
+    egui::Panel::right(id)
         .resizable(false)
         .show_separator_line(false)
-        .exact_size(INSPECTOR_W)
+        .exact_size(width)
         .frame(panel_frame(pal, outer, egui::Margin::same(14)))
         .show(ui_root, |ui| {
+            if let Some(service) = &service {
+                service_card(app, ui, pal, service);
+                return;
+            }
             if let Some(selected) = app.inspector.selected.clone() {
                 selection_card(app, ui, pal, &selected);
             } else {
@@ -650,6 +680,116 @@ pub fn inspector_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palet
             }
             consumers(ui, pal, &app.inspector.top);
         });
+}
+
+/// The service picked on the Services page.
+fn selected_service(app: &TaskManApp) -> Option<ServiceInfo> {
+    if app.tab != Tab::Services {
+        return None;
+    }
+    let name = app.services_selected_name.as_deref()?;
+    let guard = tm_core::sync::lock(&app.shared.services_cache);
+    guard
+        .as_ref()?
+        .items
+        .iter()
+        .find(|s| s.name == name)
+        .cloned()
+}
+
+/// Read the journal of `unit` in the background when the one at hand is for
+/// another unit or has grown old.
+fn fetch_log(app: &TaskManApp, ctx: &egui::Context, unit: &str) {
+    let fresh = tm_core::sync::lock(&app.inspector.log)
+        .as_ref()
+        .is_some_and(|log| log.unit == unit && log.read_at.elapsed() < LOG_REFRESH);
+    let Some(executor) = app.shared.executor.as_ref() else {
+        return;
+    };
+    if fresh || !app.inspector.log_fetch.begin() {
+        return;
+    }
+    let actions = app.actions.clone();
+    let slot = app.inspector.log.clone();
+    let done = app.inspector.log_fetch.flag();
+    let unit = unit.to_owned();
+    let wake = ctx.clone();
+    let job = move || {
+        let lines = actions
+            .service_log(&unit, LOG_LINES)
+            .map(Arc::from)
+            .map_err(|error| error.to_string());
+        *tm_core::sync::lock(&slot) = Some(ServiceLog {
+            unit,
+            lines,
+            read_at: Instant::now(),
+        });
+        done.store(false, Ordering::Relaxed);
+        wake.request_repaint();
+    };
+    if !executor.run_quiet(|| {}, job) {
+        app.inspector.log_fetch.end();
+    }
+}
+
+fn service_card(app: &TaskManApp, ui: &mut egui::Ui, pal: &Palette, service: &ServiceInfo) {
+    fetch_log(app, ui.ctx(), &service.name);
+    title(ui, pal, &service.name, &service.display_name);
+    line(
+        ui,
+        pal,
+        i18n::tr(K::ColStatus),
+        services::status_label(app.lang(), service.status),
+    );
+    let startup = services::startup_label(app.lang(), &service.startup_type);
+    line(
+        ui,
+        pal,
+        i18n::tr(K::ColStartupType),
+        if startup.is_empty() { "—" } else { startup },
+    );
+    let pid = service.pid.map_or_else(|| "—".into(), |p| p.to_string());
+    line(ui, pal, i18n::tr(K::ColPid), &pid);
+    ui.add_space(8.0);
+    ui.label(
+        egui::RichText::new(i18n::tr(K::ServiceLog))
+            .font(font_semibold(12.5))
+            .color(pal.text_dim),
+    );
+    let lines = tm_core::sync::lock(&app.inspector.log)
+        .as_ref()
+        .filter(|log| log.unit == service.name)
+        .map(|log| log.lines.clone());
+    let note = |ui: &mut egui::Ui, text: &str| {
+        ui.label(
+            egui::RichText::new(text)
+                .font(font_small(12.0))
+                .color(pal.text_dim),
+        );
+    };
+    match lines {
+        None => note(ui, i18n::tr(K::GatheringData)),
+        Some(Err(error)) => note(ui, &error),
+        Some(Ok(lines)) if lines.is_empty() => note(ui, i18n::tr(K::ServiceLogEmpty)),
+        Some(Ok(lines)) => {
+            egui::ScrollArea::vertical()
+                .id_salt(("service-log", &service.name))
+                .auto_shrink(false)
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for entry in lines.iter() {
+                        let lower = entry.to_ascii_lowercase();
+                        let alarming = lower.contains("fail") || lower.contains("error");
+                        ui.label(
+                            egui::RichText::new(entry)
+                                .font(font_small(11.0))
+                                .color(if alarming { pal.heat_high } else { pal.text }),
+                        );
+                        ui.add_space(3.0);
+                    }
+                });
+        }
+    }
 }
 
 /// One fact: its label, and the value in a column of its own right beside it.

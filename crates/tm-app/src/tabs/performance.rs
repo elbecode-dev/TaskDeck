@@ -619,9 +619,10 @@ fn build_resource_list_from(snap: &tm_core::model::Snapshot) -> Vec<ResourceEntr
         title: "CPU".into(),
         subtitle: String::new(),
         value_line: format!(
-            "{}  {}",
+            "{}  {}{}",
             cpu_util_text(&snap.cpu),
-            format::format_freq_ghz(snap.cpu.freq_mhz)
+            format::format_freq_ghz(snap.cpu.freq_mhz),
+            temperature_suffix(snap.cpu.temperature_c)
         ),
     });
 
@@ -634,18 +635,22 @@ fn build_resource_list_from(snap: &tm_core::model::Snapshot) -> Vec<ResourceEntr
     });
 
     for d in &snap.disks {
+        let (number, device) = disk_name_parts(&d.id);
+        let media = disk_media_label(d);
         out.push(ResourceEntry {
             kind: ResourceKind::Disk,
             key: d.mount.clone(),
-            title: format!("{} {}", i18n::tr(K::DiskTitle), d.id),
-            subtitle: disk_media_label(d),
+            title: format!("{} {number}", i18n::tr(K::DiskTitle)),
+            // The device name leads, where a narrow card cuts it last.
+            subtitle: match device {
+                Some(device) => format!("{device} · {media}"),
+                None => media,
+            },
             value_line: format!(
                 "{}{}",
                 d.active_pct
                     .map_or_else(|| "\u{2014}".into(), format::format_pct_hdr),
-                d.temperature_c
-                    .map(|t| format!("  ({t:.0} °C)"))
-                    .unwrap_or_default()
+                temperature_suffix(d.temperature_c)
             ),
         });
     }
@@ -690,13 +695,25 @@ fn build_resource_list_from(snap: &tm_core::model::Snapshot) -> Vec<ResourceEntr
             value_line: format!(
                 "{}{}",
                 gpu_util_text(g),
-                g.temperature_c
-                    .map(|t| format!("  ({t:.0} °C)"))
-                    .unwrap_or_default()
+                temperature_suffix(g.temperature_c)
             ),
         });
     }
     out
+}
+
+fn temperature_suffix(celsius: Option<f32>) -> String {
+    celsius
+        .map(|t| format!("  ({t:.0} °C)"))
+        .unwrap_or_default()
+}
+
+/// A disk id such as "0 (nvme0n1)" as its number and device name.
+fn disk_name_parts(id: &str) -> (&str, Option<&str>) {
+    match id.split_once(" (") {
+        Some((number, rest)) => (number, rest.strip_suffix(')')),
+        None => (id, None),
+    }
 }
 
 fn disk_media_label(d: &tm_core::model::DiskInfo) -> String {
@@ -1719,7 +1736,7 @@ fn cpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
 
     page_title(ui, pal, "CPU", &snap.cpu.brand);
 
-    caption(
+    let row = caption(
         ui,
         pal,
         &i18n::trf(
@@ -1728,6 +1745,7 @@ fn cpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
         ),
         "100 %",
     );
+    cpu_graph_toggle(app, ui, row.rect, logical_mode);
 
     let width = content_width(ui);
 
@@ -1899,6 +1917,15 @@ fn cpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
                         &format::format_freq_ghz(snap.cpu.freq_mhz),
                         w + 30.0,
                     );
+                    if let Some(t) = snap.cpu.temperature_c {
+                        big_stat(
+                            ui,
+                            pal,
+                            i18n::tr(K::StatTemperature),
+                            &format!("{t:.0} °C"),
+                            w - 40.0,
+                        );
+                    }
                 });
                 ui.horizontal_top(|ui| {
                     med_stat(
@@ -2021,6 +2048,29 @@ fn time_window_context_menu(app: &mut TaskManApp, resp: &egui::Response) {
         ui.set_min_width(170.0);
         time_window_menu_items(app, ui);
     });
+}
+
+/// The two views of the processor graph as buttons in the caption row; the
+/// right-click menu offers the same choice.
+fn cpu_graph_toggle(app: &mut TaskManApp, ui: &mut egui::Ui, row: egui::Rect, logical: bool) {
+    let right = row.right() - GUTTER - 48.0;
+    // Left to right, so that Tab walks them in reading order.
+    for (mode, key, offset) in [
+        ("overall", K::CpuViewTotal, 66.0),
+        ("logical", K::CpuViewCores, 0.0),
+    ] {
+        let selected = logical == (mode == "logical");
+        let text = egui::RichText::new(i18n::tr(key)).size(11.5);
+        let rect = egui::Rect::from_min_max(
+            egui::pos2(right - offset - 62.0, row.top()),
+            egui::pos2(right - offset, row.bottom()),
+        );
+        let button = egui::Button::selectable(selected, text);
+        if ui.put(rect, button).clicked() && !selected {
+            app.shared.settings.cpu_graph_mode = mode.into();
+            app.save_settings();
+        }
+    }
 }
 
 /// Context menu on the CPU graphs: change graph to overall/logical and
@@ -4458,5 +4508,11 @@ mod tests {
         let expected = (32 * 1024 * 1024 * 1024u64)
             - (100 * 1024 * 1024 + 14 * 1024 * 1024 * 1024 + 10 * 1024 * 1024 * 1024);
         assert_eq!(used, expected);
+    }
+
+    #[test]
+    fn a_disk_card_leads_with_the_device_name() {
+        assert_eq!(disk_name_parts("0 (nvme0n1)"), ("0", Some("nvme0n1")));
+        assert_eq!(disk_name_parts("3"), ("3", None));
     }
 }

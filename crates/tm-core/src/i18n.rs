@@ -157,10 +157,10 @@ keys! {
     EndTask => ["Task beenden", "End task"],
     SwitchTo => ["Wechseln zu", "Switch to"],
     UntitledWindow => ["(Fenster ohne Titel)", "(Untitled window)"],
-    EndTree => ["Struktur beenden", "End tree"],
+    EndTree => ["Prozessbaum beenden", "End process tree"],
     // Terminate without the graceful phase. Offered only where a graceful
     // phase exists, so no platform shows an entry that does nothing new.
-    ForceKill => ["Sofort beenden", "Force kill"],
+    ForceKill => ["Beenden erzwingen", "Force kill"],
     EfficiencyMode => ["Effizienzmodus", "Efficiency mode"],
     GoToDetails => ["Gehe zu Details", "Go to details"],
     GoToServices => ["Gehe zu Dienst(en)", "Go to service(s)"],
@@ -174,7 +174,7 @@ keys! {
     RowDensityNormal => ["Normal", "Normal"],
     RowDensityCompact => ["Kompakt", "Compact"],
     RefreshNow => ["Jetzt aktualisieren (F5)", "Refresh now (F5)"],
-    OpenFileLocation => ["Dateispeicherort öffnen", "Open file location"],
+    OpenFileLocation => ["Dateipfad öffnen", "Open file location"],
     CreateDumpFile => ["Speicherabbild erstellen", "Create dump file"],
     DumpMinimal => ["Minimal", "Minimal"],
     DumpMinimalTip => [
@@ -670,6 +670,19 @@ keys! {
     DisableCmd => ["Deaktivieren", "Disable"],
     StartService => ["Starten", "Start"],
     StopService => ["Beenden", "Stop"],
+    EnableService => ["Aktivieren", "Enable"],
+    DisableService => ["Deaktivieren", "Disable"],
+    ServiceDisableConfirm => [
+        "„{0}“ nicht mehr beim Systemstart ausführen?",
+        "No longer start \"{0}\" when the system boots?"
+    ],
+    ServiceNotDisabled => ["Der Dienst ist nicht deaktiviert", "The service is not disabled"],
+    ServiceNotEnabled => ["Der Dienst ist nicht aktiviert", "The service is not enabled"],
+    ServiceLog => ["Protokoll", "Log"],
+    ServiceLogEmpty => [
+        "Keine Einträge, oder dein Konto darf das Systemjournal nicht lesen.",
+        "No entries, or your account may not read the system journal."
+    ],
     RestartService => ["Neu starten", "Restart"],
 
     // ------------------------------------------------ processes table
@@ -849,6 +862,8 @@ keys! {
     DefaultStartPageLabel => ["Startseite:", "Default start page:"],
     ProcessViewLabel => ["Prozessansicht:", "Process view:"],
     CpuGraphOverall => ["Gesamtauslastung", "Overall utilization"],
+    CpuViewTotal => ["Gesamt", "Overall"],
+    CpuViewCores => ["Kerne", "Cores"],
     ChangeGraphTo => ["Diagramm ändern zu", "Change graph to"],
     GpuAllEngines => ["Alle Engines", "All engines"],
     GpuMultiEngine => ["Mehrere Engines (2×2)", "Multiple engines (2×2)"],

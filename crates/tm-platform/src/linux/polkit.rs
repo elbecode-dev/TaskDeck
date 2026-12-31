@@ -116,6 +116,8 @@ pub(super) fn run_privileged_action(action: &PrivilegedAction) -> Result<()> {
                 crate::actions::ServiceAction::Start => "start",
                 crate::actions::ServiceAction::Stop => "stop",
                 crate::actions::ServiceAction::Restart => "restart",
+                crate::actions::ServiceAction::Enable => "enable",
+                crate::actions::ServiceAction::Disable => "disable",
             };
             run_pkexec(
                 &systemctl,
@@ -281,6 +283,8 @@ fn action_label_service(action: crate::actions::ServiceAction) -> &'static str {
         crate::actions::ServiceAction::Start => "service start",
         crate::actions::ServiceAction::Stop => "service stop",
         crate::actions::ServiceAction::Restart => "service restart",
+        crate::actions::ServiceAction::Enable => "service enable",
+        crate::actions::ServiceAction::Disable => "service disable",
     }
 }
 

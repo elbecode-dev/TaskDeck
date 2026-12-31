@@ -394,6 +394,13 @@ impl AnchorState {
     }
 }
 
+/// How far the table `id` is scrolled sideways, for whatever a page draws
+/// over its header.
+pub fn scroll_x(ctx: &egui::Context, id: &'static str) -> f32 {
+    ctx.data(|d| d.get_temp::<f32>(egui::Id::unique(("tm-rowsx", id))))
+        .unwrap_or(0.0)
+}
+
 /// Virtualized variant of [`scrolled_table`] for uniform fixed-height rows.
 ///
 /// `focus_row` consumes a one-shot scroll request (type-ahead or cross-tab

@@ -25,6 +25,10 @@ use crate::widgets::menu;
 use crate::widgets::tablekit::{self, Aggregates, HeatCell, TmColumn};
 use tm_platform::actions::UserSessionAction;
 
+const NAME_W: f32 = 300.0;
+/// Room for "Getrennt" / "Verbunden"; an active session says nothing.
+const STATUS_W: f32 = 96.0;
+
 /// Stable ids of every column in LOGICAL order, for sort persistence.
 pub fn column_ids() -> Vec<&'static str> {
     value_columns::column_ids(["user", "status"])
@@ -33,8 +37,8 @@ pub fn column_ids() -> Vec<&'static str> {
 fn columns(value_order: &[usize]) -> Vec<TmColumn> {
     value_columns::columns(
         vec![
-            TmColumn::text("user", i18n::tr(K::TabUsers), 340.0),
-            TmColumn::text("status", i18n::tr(K::ColStatus), 190.0),
+            TmColumn::text("user", i18n::tr(K::TabUsers), NAME_W),
+            TmColumn::text("status", i18n::tr(K::ColStatus), STATUS_W),
         ],
         value_order,
     )
@@ -855,6 +859,11 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
         ui, &mut table, rows, &sessions, aggs, &snap, aggs_hdr, &order,
     );
     let avail = tablekit::table_avail(ui);
+    // All columns on screen if Status and the name can give up enough.
+    table.fit_labels(ui);
+    let values_w = table.total_width() - table.col_width(0) - table.col_width(1);
+    table.fit_leading(avail - 1.0, values_w, &[(1, 80.0), (0, 180.0)]);
+    table.stretch_column(0, avail - 1.0);
     let clicked = tablekit::scrolled_rows(
         "users",
         ui,

@@ -43,6 +43,7 @@ pub fn control_label(label: &str, action: super::super::actions::ServiceAction) 
         Start => "start",
         Stop => "stop",
         Restart => "kickstart",
+        Enable | Disable => return Err(TmError::Unsupported("service enablement")),
     };
     let mut cmd = Command::new("launchctl");
     if action == Restart {

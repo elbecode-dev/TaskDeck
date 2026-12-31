@@ -24,6 +24,25 @@ default `kernel.perf_event_paranoid`. Linux also has a StatusNotifierItem
 tray, NVML-based NVIDIA telemetry, full hwmon/thermal/RAPL polling, a one-command
 installer and an Arch package — see `linux-core-service.md`.
 
+## Service management and final polish (2026-12-31)
+
+- `ServiceAction::{Enable, Disable}` never go to the root broker
+  (`service_verb` returns `None`): direct `systemctl`, then Polkit. Every
+  successful control call drops that unit from the property cache
+  (`services::forget_properties`), because enablement changes nothing the
+  unit listing shows.
+- The service log is `journalctl --unit=<name>`, run off the UI thread and
+  shown only in the inspector (`chrome::service_card`), so not below 1420 px.
+  An account without journal access gets an empty list, not an error.
+- Platform column: where `/proc/<pid>/exe` is hidden, the ELF header of
+  `argv[0]` is read, only for a full path below `/usr` matching `comm`
+  (`linux_telemetry::named_program`).
+- Virtualization reads "Disabled" only for Intel/AMD on real hardware without
+  the `vmx`/`svm` flag; guests and other architectures stay "Unknown".
+- Screenshots of Services and Users need real systemd: inside a `bwrap` user
+  namespace `/usr/bin/systemctl` is not root-owned and is rejected as
+  untrusted, so those pages read "unavailable" there.
+
 ## Process list polish (2026-12-31)
 
 - Columns are never narrower than their header label (`TmTable::fit_labels`);

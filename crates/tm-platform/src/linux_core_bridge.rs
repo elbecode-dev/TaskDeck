@@ -151,12 +151,16 @@ pub(crate) fn service_failure_to_client_error(failure: ServiceFailure) -> Client
     }
 }
 
-/// The wire verb for one service action.
-pub(crate) fn service_verb(action: ServiceAction) -> ServiceVerb {
+/// The wire verb for one service action; `None` for what the broker is never
+/// asked to do.
+pub(crate) fn service_verb(action: ServiceAction) -> Option<ServiceVerb> {
     match action {
-        ServiceAction::Start => ServiceVerb::Start,
-        ServiceAction::Stop => ServiceVerb::Stop,
-        ServiceAction::Restart => ServiceVerb::Restart,
+        ServiceAction::Start => Some(ServiceVerb::Start),
+        ServiceAction::Stop => Some(ServiceVerb::Stop),
+        ServiceAction::Restart => Some(ServiceVerb::Restart),
+        // Enablement stays with Polkit: the broker's vocabulary is not widened
+        // by something that outlasts a reboot.
+        ServiceAction::Enable | ServiceAction::Disable => None,
     }
 }
 
@@ -813,9 +817,14 @@ mod tests {
 
     #[test]
     fn service_verbs_follow_the_action() {
-        assert_eq!(service_verb(ServiceAction::Start), ServiceVerb::Start);
-        assert_eq!(service_verb(ServiceAction::Stop), ServiceVerb::Stop);
-        assert_eq!(service_verb(ServiceAction::Restart), ServiceVerb::Restart);
+        assert_eq!(service_verb(ServiceAction::Start), Some(ServiceVerb::Start));
+        assert_eq!(service_verb(ServiceAction::Stop), Some(ServiceVerb::Stop));
+        assert_eq!(
+            service_verb(ServiceAction::Restart),
+            Some(ServiceVerb::Restart)
+        );
+        assert_eq!(service_verb(ServiceAction::Enable), None);
+        assert_eq!(service_verb(ServiceAction::Disable), None);
     }
 
     fn every_action() -> Vec<Request> {

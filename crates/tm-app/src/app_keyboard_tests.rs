@@ -547,6 +547,10 @@ fn tab_from_the_performance_cards_reaches_the_graphs() {
     let mut harness = Harness::new(Tab::Performance);
     harness.press(Key::Tab);
     assert_eq!(harness.label(), i18n::tr(i18n::K::PerfCardsWidth));
+    for view in [i18n::K::CpuViewTotal, i18n::K::CpuViewCores] {
+        harness.press(Key::Tab);
+        assert_eq!(harness.label(), i18n::tr(view));
+    }
     harness.press(Key::Tab);
     assert_eq!(harness.label(), "CPU");
 }

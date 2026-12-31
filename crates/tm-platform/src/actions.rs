@@ -106,6 +106,10 @@ pub enum ServiceAction {
     Start,
     Stop,
     Restart,
+    /// Start the unit at boot (systemd only).
+    Enable,
+    /// No longer start the unit at boot (systemd only).
+    Disable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -611,6 +615,10 @@ pub trait PlatformActions: Send + Sync {
     }
     fn control_service(&self, _name: &str, _action: ServiceAction) -> Result<()> {
         Err(tm_core::TmError::Unsupported("service control"))
+    }
+    /// The newest `lines` log lines of a service, oldest first.
+    fn service_log(&self, _name: &str, _lines: usize) -> Result<Vec<String>> {
+        Err(tm_core::TmError::Unsupported("service log"))
     }
     /// Open the platform's native service-management surface. Platforms
     /// without one leave `Capabilities::open_services_app` false.

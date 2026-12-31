@@ -2256,6 +2256,7 @@ impl Sampler {
                     .cpu_static
                     .as_ref()
                     .map_or_else(String::new, |c| c.virtualization.clone()),
+                temperature_c: None,
             },
             memory: MemoryInfo {
                 total_bytes: mem_total,

@@ -66,6 +66,7 @@ pub fn snapshot(seed: u32) -> Snapshot {
             l2_kb: 4096,
             l3_kb: 16384,
             virtualization: "Enabled".into(),
+            temperature_c: Some(52.0),
         },
         memory: MemoryInfo {
             total_bytes: 32 * 1024 * 1024 * 1024,

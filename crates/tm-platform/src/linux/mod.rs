@@ -57,7 +57,7 @@ use crate::linux_core_service::{
 };
 use crate::linux_telemetry;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -879,15 +879,16 @@ impl SystemCollector for LinuxCollector {
                 .as_deref()
                 .and_then(crate::xdg_icons::app_display_name)
                 .map(str::to_owned);
-            entry.wow64 = if is_kthread || entry.exe_path.is_none() {
+            // Where the kernel hides the executable link, the program the
+            // command line names still tells 32 from 64 bit.
+            let image = entry
+                .exe_path
+                .as_deref()
+                .or_else(|| linux_telemetry::named_program(&name, command_line.as_deref()?));
+            entry.wow64 = if is_kthread || image.is_none() {
                 None
             } else {
-                cached_elf_32bit(
-                    &mut self.elf_classes,
-                    pid_u,
-                    boot_start_ticks,
-                    entry.exe_path.as_deref(),
-                )
+                cached_elf_32bit(&mut self.elf_classes, pid_u, boot_start_ticks, image)
             };
             entry.user = proc_uid.and_then(|uid| self.uid_names.get(&uid).cloned());
             entry.status = match parsed.state {
@@ -1149,6 +1150,7 @@ impl SystemCollector for LinuxCollector {
                 l2_kb: self.cache_kb[1],
                 l3_kb: self.cache_kb[2],
                 virtualization: cpu_virtualization().into(),
+                temperature_c: cpu_temperature(),
             },
             memory: {
                 let ram = sensors::ram_static().unwrap_or_default();
@@ -2526,6 +2528,16 @@ fn cpu_virtualization() -> &'static str {
     })
 }
 
+/// Package temperature; which sensor file holds it is looked up once.
+fn cpu_temperature() -> Option<f32> {
+    static SENSOR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let path = SENSOR
+        .get_or_init(|| linux_telemetry::cpu_temperature_sensor(Path::new("/sys/class/hwmon")));
+    let text = std::fs::read_to_string(path.as_ref()?).ok()?;
+    let millidegrees: i32 = text.trim().parse().ok()?;
+    Some(millidegrees as f32 / 1000.0)
+}
+
 /// Highest published base clock in MHz (see
 /// [`linux_telemetry::base_frequency_mhz`]). The base clock describes static
 /// hardware, so it is derived once; 0 (unknown) when the kernel publishes none.
@@ -2599,6 +2611,54 @@ pub struct LinuxActions {
     code_samples: code_samples::LinuxCodeSamples,
 }
 
+/// Direct first, then the broker where it knows the verb, then Polkit.
+fn control_systemd_unit(name: &str, action: ServiceAction) -> Result<()> {
+    let direct = services::control_unit_direct(name, action);
+    if direct.is_ok() {
+        return direct;
+    }
+    // Only a real authorization failure is worth asking anyone else: a
+    // missing unit or a broken systemctl must not become a prompt.
+    if !direct
+        .as_ref()
+        .err()
+        .is_some_and(polkit::is_permission_denied)
+    {
+        return direct;
+    }
+    let Some(verb) = service_verb(action) else {
+        return polkit::direct_or_elevated(
+            direct,
+            PrivilegedAction::Service {
+                unit: name.to_string(),
+                action,
+            },
+        );
+    };
+    let request = Request::Action {
+        action: ActionRequest::Service {
+            unit: name.to_string(),
+            verb,
+        },
+    };
+    match client::request(&request) {
+        // The broker runs as root, so its answer is the privileged one.
+        Ok(Response::Done) => Ok(()),
+        Ok(other) => Err(unexpected_response(request.label(), &other)),
+        // No broker installed or answering: today's Polkit path, unchanged.
+        Err(error) if error.may_fall_back() => polkit::direct_or_elevated(
+            direct,
+            PrivilegedAction::Service {
+                unit: name.to_string(),
+                action,
+            },
+        ),
+        // Root itself declined. A Polkit prompt would only ask the user to
+        // repeat what the privileged path already refused.
+        Err(error) => Err(client_error(request.label(), &error)),
+    }
+}
+
 impl PlatformActions for LinuxActions {
     fn capabilities(&self) -> Capabilities {
         // The process read/action flags describe surfaces this backend
@@ -2653,41 +2713,15 @@ impl PlatformActions for LinuxActions {
         services::list_systemd_units()
     }
     fn control_service(&self, name: &str, action: ServiceAction) -> Result<()> {
-        let direct = services::control_unit_direct(name, action);
-        if direct.is_ok() {
-            return direct;
+        let result = control_systemd_unit(name, action);
+        // Enablement is cached with the unit's other properties.
+        if result.is_ok() {
+            services::forget_properties(name);
         }
-        // Only a real authorization failure is worth asking anyone else: a
-        // missing unit or a broken systemctl must not become a prompt.
-        if !direct
-            .as_ref()
-            .err()
-            .is_some_and(polkit::is_permission_denied)
-        {
-            return direct;
-        }
-        let request = Request::Action {
-            action: ActionRequest::Service {
-                unit: name.to_string(),
-                verb: service_verb(action),
-            },
-        };
-        match client::request(&request) {
-            // The broker runs as root, so its answer is the privileged one.
-            Ok(Response::Done) => Ok(()),
-            Ok(other) => Err(unexpected_response(request.label(), &other)),
-            // No broker installed or answering: today's Polkit path, unchanged.
-            Err(error) if error.may_fall_back() => polkit::direct_or_elevated(
-                direct,
-                PrivilegedAction::Service {
-                    unit: name.to_string(),
-                    action,
-                },
-            ),
-            // Root itself declined. A Polkit prompt would only ask the user to
-            // repeat what the privileged path already refused.
-            Err(error) => Err(client_error(request.label(), &error)),
-        }
+        result
+    }
+    fn service_log(&self, name: &str, lines: usize) -> Result<Vec<String>> {
+        services::unit_log(name, lines)
     }
     fn list_startup(&self) -> Result<Vec<StartupItem>> {
         Ok(startup::list_autostart())

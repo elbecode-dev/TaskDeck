@@ -274,7 +274,7 @@ pub const DARK: Palette = Palette {
     memory_graph: Color32::from_rgb(0xe0, 0x7b, 0xe0),
     disk_graph: Color32::from_rgb(0x4c, 0xc9, 0xf0),
     network_graph: Color32::from_rgb(0x3f, 0xe0, 0xb0),
-    gpu_graph: Color32::from_rgb(0xff, 0x9f, 0x0a),
+    gpu_graph: Color32::from_rgb(0x6f, 0x8d, 0xff),
     cpu_kernel_graph: Color32::from_rgb(0x0a, 0x4e, 0xc2),
     disk_write_graph: Color32::from_rgb(0xff, 0x64, 0x82),
     network_send_graph: Color32::from_rgb(0xff, 0x64, 0x82),
@@ -331,7 +331,7 @@ pub const LIGHT: Palette = Palette {
     memory_graph: Color32::from_rgb(0x74, 0x4d, 0xa9),
     disk_graph: Color32::from_rgb(0x2f, 0x82, 0x2f),
     network_graph: Color32::from_rgb(0x9b, 0x3f, 0x82),
-    gpu_graph: Color32::from_rgb(0xa8, 0x5a, 0x20),
+    gpu_graph: Color32::from_rgb(0x3f, 0x51, 0xb5),
     // Same three hue relationships, re-tuned against a white card: the dark
     // theme's tones would all read as pastel smears on it.
     cpu_kernel_graph: Color32::from_rgb(0x5a, 0x3e, 0xa8),

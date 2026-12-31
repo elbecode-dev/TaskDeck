@@ -84,7 +84,7 @@ fn enabled_fingerprint(items: &[StartupItem]) -> u64 {
 
 fn columns() -> Vec<TmColumn> {
     vec![
-        TmColumn::text("name", i18n::tr(K::ColName), 280.0),
+        TmColumn::text("name", i18n::tr(K::ColName), 310.0),
         TmColumn::text("pub", i18n::tr(K::ColPublisher), 240.0),
         TmColumn::text("status", i18n::tr(K::ColStatus), 140.0),
         TmColumn::text("impact", i18n::tr(K::ColImpact), 150.0),
