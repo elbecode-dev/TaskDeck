@@ -127,7 +127,11 @@ The long version is in the [changelog](CHANGELOG.md).
 
 ## 📦 Install
 
-For CachyOS, Arch and their relatives. Three lines, then time for a cup of tea:
+For CachyOS, Arch and their relatives.
+
+**The quick way:** grab the ready-made package from the [latest release](https://github.com/elbecode-dev/TaskDeck/releases/latest) and run `sudo pacman -U ./taskman-*.pkg.tar.zst` in your download folder.
+
+**Or build it yourself.** Three lines, then time for a cup of tea:
 
 ```sh
 git clone https://github.com/elbecode-dev/TaskDeck.git
