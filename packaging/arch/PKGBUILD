@@ -13,7 +13,7 @@
 # to disagree.
 
 pkgname=taskdeck
-pkgver=1.2.0
+pkgver=1.2.1
 pkgrel=1
 pkgdesc='Cross-platform task manager and system monitor'
 arch=('x86_64')

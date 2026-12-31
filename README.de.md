@@ -9,7 +9,7 @@
 ![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-7c5cff?style=flat-square)
 ![Plattform: Linux](https://img.shields.io/badge/Linux-Arch_%7C_Debian_%7C_Fedora_%7C_openSUSE-0f7c93?style=flat-square)
 ![Gemacht mit Rust und egui](https://img.shields.io/badge/Gemacht_mit-Rust_%2B_egui-cf5a22?style=flat-square)
-![Version 1.2.0](https://img.shields.io/badge/Version-1.2.0-28a745?style=flat-square)
+![Version 1.2.1](https://img.shields.io/badge/Version-1.2.1-28a745?style=flat-square)
 [![Spendier mir einen Kaffee](https://img.shields.io/badge/Spendier_mir_einen_Kaffee-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/elbecode)
 [![Website](https://img.shields.io/badge/Web-www.elbecode.dev-22b8cf?style=flat-square)](https://www.elbecode.dev)
 [![Ein Fork von taskman](https://img.shields.io/badge/Fork_von-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
