@@ -197,6 +197,7 @@ pub fn scrolled_table(
     aggregates: Option<&[String]>,
     rows: impl FnOnce(&mut egui::Ui, &TmTable, f32, f32),
 ) -> Option<usize> {
+    table.fit_labels(ui);
     let content_w = table.total_width();
     let hdr_id = egui::Id::unique(("tm-hdrscroll", id));
     let rows_prev_x = ui
@@ -429,6 +430,7 @@ pub fn scrolled_rows(
             node.set_row_count(row_count);
             node.set_column_count(table.cols.len());
         });
+    table.fit_labels(ui);
     let content_w = table.total_width();
     let hdr_id = egui::Id::unique(("tm-hdrscroll", id));
     let rows_prev_x = ui
@@ -691,6 +693,63 @@ struct Layout {
     cols: Vec<(f32, f32)>,
 }
 
+/// Strength of the dimmed text of a zero cell.
+const QUIET_CELL: f32 = 0.72;
+
+/// Right-aligned number whose digits all take the same room, whatever the
+/// font: a value that changes every sample must not move its neighbours. Most
+/// UI fonts have such digits anyway; Inter, Cantarell and Adwaita Sans do not.
+pub fn paint_number(
+    painter: &egui::Painter,
+    right: Pos2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) {
+    let widths: [f32; 10] = painter.ctx().fonts_mut(|fonts| {
+        std::array::from_fn(|d| fonts.glyph_width(&font, char::from(b'0' + d as u8)))
+    });
+    let widest = widths.iter().copied().fold(0.0, f32::max);
+    if widths.iter().all(|w| widest - w < 0.01) {
+        painter.text(right, Align2::RIGHT_CENTER, text, font, color);
+        return;
+    }
+    let galley = painter.layout_job(tabular_job(text, &widths, font, color));
+    let pos = Align2::RIGHT_CENTER.anchor_size(right, galley.size()).min;
+    painter.galley(pos, galley, color);
+}
+
+/// `text` with every digit padded in front to the width of the widest one.
+fn tabular_job(
+    text: &str,
+    widths: &[f32; 10],
+    font: FontId,
+    color: Color32,
+) -> egui::text::LayoutJob {
+    let widest = widths.iter().copied().fold(0.0, f32::max);
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = f32::INFINITY;
+    let format = egui::TextFormat::simple(font, color);
+    let mut plain = 0;
+    for (at, c) in text.char_indices() {
+        if let Some(digit) = c.to_digit(10) {
+            if plain < at {
+                job.append(&text[plain..at], 0.0, format.clone());
+            }
+            plain = at + 1;
+            job.append(
+                &text[at..plain],
+                widest - widths[digit as usize],
+                format.clone(),
+            );
+        }
+    }
+    if plain < text.len() {
+        job.append(&text[plain..], 0.0, format);
+    }
+    job
+}
+
 /// Column guide width in points: one PHYSICAL pixel at any display scale.
 ///
 /// The header and the body paint the two halves of the same column boundary,
@@ -699,19 +758,6 @@ struct Layout {
 /// between them is exactly where that shows.
 fn guide_width(ppp: f32) -> f32 {
     if ppp > 0.0 { 1.0 / ppp } else { 1.0 }
-}
-
-/// x of one heat cell's separator: its left edge on a physical pixel CENTRE.
-///
-/// The heat band paints its own separators OVER the row's dividers (the opaque
-/// heat fill would otherwise swallow them), so inside the numeric block these
-/// are the lines the user sees. They follow the same rule as the guides in
-/// [`TmTable::header`] and [`TmTable::row`] for the same reason: a stroke
-/// centred on the fractional value a column sum actually has splits its
-/// coverage across the two pixels it straddles, which reads as a 2 px smudge
-/// and no longer lines up with the guide above it.
-fn heat_separator_x(cell_left: f32, ppp: f32) -> f32 {
-    cell_left.round_to_pixel_center(ppp)
 }
 
 /// One value cell: its heat intensity and the text it shows.
@@ -724,13 +770,21 @@ fn heat_separator_x(cell_left: f32, ppp: f32) -> f32 {
 pub struct HeatCell<'a> {
     pub intensity: f32,
     pub text: std::borrow::Cow<'a, str>,
+    quiet: bool,
 }
 
 impl<'a> HeatCell<'a> {
+    /// Paint the text dimmed: a zero or an unmeasured value.
+    pub fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
     pub fn new(intensity: f32, text: impl Into<std::borrow::Cow<'a, str>>) -> Self {
         Self {
             intensity,
             text: text.into(),
+            quiet: false,
         }
     }
 }
@@ -785,14 +839,8 @@ pub struct TmTable {
     pub cols: Vec<TmColumn>,
     /// Height of every body row; also the virtualization unit.
     pub row_h: f32,
-    /// Fill the last [`TmTable::row`] painted for selection/hover, so cells
-    /// that paint an OPAQUE background (the heat band) can restore it on top
-    /// of themselves instead of swallowing the highlight.
-    row_overlay: std::cell::Cell<Option<Color32>>,
-    /// First column index painted as an opaque heat band via [`Self::heat_cells`].
-    /// When set, [`Self::row`] skips drawing redundant vertical column dividers
-    /// under those columns because [`Self::heat_cells`] paints its own band and
-    /// separators directly over them.
+    /// First column index painted via [`Self::heat_cells`]. [`Self::row`]
+    /// draws no column dividers from there on: the tints keep them apart.
     heat_from: Option<usize>,
     /// Cached `ctx.is_accesskit_enabled()` for this frame so per-row and
     /// per-cell AccessKit hooks skip work when no screen reader is active.
@@ -856,7 +904,6 @@ impl TmTable {
             squeezed: Vec::new(),
             cols,
             row_h: ROW_H,
-            row_overlay: std::cell::Cell::new(None),
             heat_from: None,
             accesskit_enabled: std::cell::Cell::new(None),
             layout: std::cell::RefCell::new(None),
@@ -881,7 +928,7 @@ impl TmTable {
     }
 
     /// Mark columns `from..` as painted via [`Self::heat_cells`] so [`Self::row`]
-    /// skips drawing column dividers underneath the opaque heat band.
+    /// draws no column dividers there.
     pub fn with_heat_from(mut self, from: usize) -> Self {
         self.heat_from = Some(from);
         self
@@ -928,9 +975,66 @@ impl TmTable {
             let chosen = self.col_width(i);
             let narrow = (chosen - excess).max(floor).min(chosen);
             excess -= chosen - narrow;
-            self.cols[i].width = narrow;
-            self.squeezed.push((i, chosen, narrow));
+            self.set_window_width(i, narrow);
         }
+        self.layout.borrow_mut().take();
+    }
+
+    /// The narrowest column `i` may be without cutting its header label.
+    fn label_width(&self, ui: &egui::Ui, i: usize) -> f32 {
+        let Some(col) = self.cols.get(i) else {
+            return MIN_COL_W;
+        };
+        // A text column shows the sort caret beside its label.
+        let caret = if col.numeric { 0.0 } else { 14.0 };
+        (text_width(ui, col.label, FONT_HDR_LABEL) + 22.0 + caret)
+            .ceil()
+            .max(MIN_COL_W)
+    }
+
+    /// Widen every column that is narrower than its header label. The user's
+    /// chosen width is still what [`TmTable::stored_widths`] reports.
+    pub fn fit_labels(&mut self, ui: &egui::Ui) {
+        for i in 0..self.cols.len() {
+            let need = self.label_width(ui, i);
+            let chosen = self.cols[i].width;
+            if chosen < need {
+                self.set_window_width(i, need);
+            }
+        }
+    }
+
+    /// Let column `i` take the room the others leave in `avail`, unless the
+    /// user has given it a width of their own.
+    pub fn stretch_column(&mut self, i: usize, avail: f32) {
+        let spare = avail - self.total_width();
+        let Some(col) = self.cols.get(i) else {
+            return;
+        };
+        let untouched = self
+            .squeezed
+            .iter()
+            .rev()
+            .find(|&&(c, _, _)| c == i)
+            .map_or(col.width, |&(_, chosen, _)| chosen)
+            == col.default_w;
+        if spare >= 1.0 && untouched {
+            self.set_window_width(i, col.width + spare.floor());
+        }
+    }
+
+    /// Change a width for this window only.
+    fn set_window_width(&mut self, i: usize, width: f32) {
+        let current = self.cols[i].width;
+        // Keep the first chosen width through repeated adjustments.
+        let chosen = self
+            .squeezed
+            .iter()
+            .position(|&(c, _, to)| c == i && to == current)
+            .map(|at| self.squeezed.remove(at).1)
+            .unwrap_or(current);
+        self.squeezed.push((i, chosen, width));
+        self.cols[i].width = width;
         self.layout.borrow_mut().take();
     }
 
@@ -1032,14 +1136,6 @@ impl TmTable {
             ),
             None => row,
         }
-    }
-
-    fn numeric_span(&self, row: Rect, from: usize) -> Rect {
-        let left = self.col_rect(from, row).left();
-        Rect::from_min_max(
-            Pos2::new(left, row.top()),
-            Pos2::new(row.right(), row.bottom()),
-        )
     }
 
     fn boundary_x(&self, rect: Rect, i: usize) -> f32 {
@@ -1340,9 +1436,9 @@ impl TmTable {
                 } else {
                     cell.right() - 10.0
                 };
-                painter.text(
+                paint_number(
+                    &painter,
                     Pos2::new(agg_x, cell.top() + 19.0),
-                    Align2::RIGHT_CENTER,
                     agg,
                     FontId::proportional(FONT_AGG),
                     pal.text,
@@ -1560,9 +1656,6 @@ impl TmTable {
         }
         let painter = ui.painter_at(rect.expand(2.0));
         let table_has_focus = ui.memory(|m| m.has_focus(crate::search::content_focus_id(self.id)));
-        // Remember the fill so [`TmTable::heat_cells`] can restore it ON TOP
-        // of its opaque blue band; without that the highlight stopped dead at
-        // the first value column and only the name area lit up on hover.
         let overlay = if selected {
             if table_has_focus {
                 Some(pal.accent.gamma_multiply(0.24))
@@ -1574,7 +1667,6 @@ impl TmTable {
         } else {
             None
         };
-        self.row_overlay.set(overlay);
         if let Some(fill) = overlay {
             painter.rect_filled(rect, 0.0, fill);
         }
@@ -1678,13 +1770,10 @@ impl TmTable {
     /// Re-apply the SELECTED fill for the row that was just painted. A click's
     /// response arrives only AFTER [`Self::row`] chose the fill from the
     /// pre-click selection, so the freshly clicked row would otherwise light
-    /// up one frame late. Paints the selection fill over the row again and
-    /// re-arms the overlay so [`Self::heat_cells`] re-applies it over the
-    /// numeric band it paints later in the same row pass.
+    /// up one frame late. Paints the selection fill over the row again.
     pub fn repaint_row_selected(&self, ui: &egui::Ui, pal: &Palette, rect: Rect) {
         let fill = pal.accent.gamma_multiply(0.22);
         ui.painter_at(rect.expand(2.0)).rect_filled(rect, 0.0, fill);
-        self.row_overlay.set(Some(fill));
     }
 
     /// Paint a left-aligned text cell clipped to its column in a single
@@ -1774,12 +1863,9 @@ impl TmTable {
         width
     }
 
-    /// Paint the blue value band for the numeric columns starting at `from`.
-    ///
-    /// Every cell is filled, always: intensity only picks a point on the
-    /// [`crate::theme::heat_blue`] gradient, whose floor is `heat_base`. An
-    /// idle process therefore shows a pale blue cell instead of a hole in the
-    /// band -- native Task Manager has no uncolored value cells either.
+    /// Paint the value cells of the numeric columns starting at `from`: a
+    /// soft rounded tint whose strength follows the value
+    /// ([`crate::theme::heat_tint`]), then the text.
     pub fn heat_cells(
         &self,
         ui: &egui::Ui,
@@ -1789,31 +1875,19 @@ impl TmTable {
         cells: &[HeatCell<'_>],
     ) {
         let painter = ui.painter_at(row.expand(2.0));
-        let ppp = ui.ctx().pixels_per_point();
-        let ppp = if ppp > 0.0 { ppp } else { 1.0 };
         let ak = self.accesskit_enabled(ui.ctx());
-        // Emit all solid heat rects before the separator lines so the renderer
-        // does not flush geometry batches between every adjacent cell.
+        // All tints before the texts, so the renderer does not flush geometry
+        // batches between every adjacent cell.
         for (k, cell_data) in cells.iter().enumerate() {
             if ak {
                 self.describe_cell(ui, from + k, &cell_data.text);
             }
-            let cell = self.col_rect(from + k, row);
-            painter.rect_filled(cell, 0.0, crate::theme::heat_blue(pal, cell_data.intensity));
-        }
-        let sep_stroke = Stroke::new(guide_width(ppp), pal.heat_sep);
-        for k in 0..cells.len() {
-            let cell = self.col_rect(from + k, row);
-            let sep_x = heat_separator_x(cell.left(), ppp);
-            painter.line_segment(
-                [Pos2::new(sep_x, row.top()), Pos2::new(sep_x, row.bottom())],
-                sep_stroke,
-            );
-        }
-        // Re-apply the row's selection/hover fill over the band we just
-        // painted, then the value texts on top of that.
-        if let Some(fill) = self.row_overlay.get() {
-            painter.rect_filled(self.numeric_span(row, from), 0.0, fill);
+            let tint = crate::theme::heat_tint(pal, cell_data.intensity);
+            // A cell that reads as zero carries no tint either.
+            if tint != Color32::TRANSPARENT && !cell_data.quiet {
+                let cell = self.col_rect(from + k, row).shrink2(egui::vec2(3.0, 1.5));
+                painter.rect_filled(cell, 5.0, tint);
+            }
         }
         for (k, cell_data) in cells.iter().enumerate() {
             if cell_data.text.is_empty() {
@@ -1821,12 +1895,17 @@ impl TmTable {
             }
             let cell = self.col_rect(from + k, row);
             let text: &str = cell_data.text.as_ref();
-            ui.painter_at(cell).text(
+            let color = if cell_data.quiet {
+                pal.text_dim.gamma_multiply(QUIET_CELL)
+            } else {
+                pal.text
+            };
+            paint_number(
+                &ui.painter_at(cell),
                 Pos2::new(cell.right() - 10.0, cell.center().y),
-                Align2::RIGHT_CENTER,
                 text,
                 FontId::proportional(FONT_ROW),
-                pal.text,
+                color,
             );
         }
     }
@@ -1904,6 +1983,15 @@ impl TmTable {
         18.0f32.min(self.row_h - 6.0)
     }
 
+    /// Where a row's icon goes.
+    pub fn icon_rect(&self, row: Rect) -> Rect {
+        let side = self.icon_side();
+        Rect::from_center_size(
+            Pos2::new(row.left() + 38.0, row.center().y),
+            egui::vec2(side, side),
+        )
+    }
+
     /// Paint a row's icon from `tex`.
     ///
     /// `tex` always comes from the platform's icon layer
@@ -1912,11 +2000,7 @@ impl TmTable {
     /// here on purpose: an icon placeholder of our own would fight the OS icon
     /// theme, so an unavailable icon leaves the cell empty.
     pub fn icon_cell(&self, ui: &egui::Ui, row: Rect, tex: Option<&egui::TextureHandle>) {
-        let side = self.icon_side();
-        let r = Rect::from_center_size(
-            Pos2::new(row.left() + 38.0, row.center().y),
-            egui::vec2(side, side),
-        );
+        let r = self.icon_rect(row);
         let Some(tex) = tex else {
             return;
         };
@@ -2170,6 +2254,9 @@ pub fn rect_excluding_subrects_containing(outer: Rect, subrects: &[Rect], pos: P
     Rect::from_min_max(Pos2::new(min_x, min_y), Pos2::new(max_x, max_y))
 }
 
+/// Where a row's tooltip opens, seen from the pointer.
+const TOOLTIP_OFFSET: egui::Vec2 = egui::vec2(12.0, 18.0);
+
 /// Show a tooltip anchored at the pointer position where it first opened
 /// instead of following subsequent pointer moves like `on_hover_text_at_pointer`.
 ///
@@ -2211,7 +2298,8 @@ pub fn hover_text_at_fixed_pointer(
         if let Some(pos) = anchor_pos {
             resp.ctx
                 .data_mut(|d| d.insert_temp(anchor_key, (tip_hash, pos, pass_nr)));
-            tooltip.popup = tooltip.popup.at_position(pos);
+            // Below the pointer, clear of the line it rests on.
+            tooltip.popup = tooltip.popup.at_position(pos + TOOLTIP_OFFSET);
             tooltip.show(|ui| {
                 ui.set_max_width(ui.spacing().tooltip_width);
                 ui.add(egui::Label::new(widget_text));
@@ -2343,6 +2431,43 @@ mod tests {
         assert_eq!(sort, SortState::new(1, true));
         sort.clicked(2, false);
         assert_eq!(sort, SortState::new(2, true));
+    }
+
+    #[test]
+    fn a_header_label_is_never_cut_and_the_chosen_width_survives() {
+        let ctx = egui::Context::default();
+        let mut run = None;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let cols = vec![
+                TmColumn::text("name", "Name", 300.0),
+                TmColumn::num("mem", "Arbeitsspeicher", 60.0),
+            ];
+            let mut table = TmTable::new("t", cols, None);
+            table.fit_labels(ui);
+            let need = text_width(ui, "Arbeitsspeicher", FONT_HDR_LABEL) + 20.0;
+            table.stretch_column(0, 900.0);
+            run = Some((
+                table.col_width(1) >= need,
+                table.total_width(),
+                table.stored_widths(),
+            ));
+        });
+        output.textures_delta.clear();
+        let (fits, total, stored) = run.unwrap();
+        assert!(fits);
+        assert!((899.0..=900.0).contains(&total), "{total}");
+        assert_eq!((stored["name"], stored["mem"]), (300.0, 60.0));
+    }
+
+    #[test]
+    fn digits_of_different_widths_are_padded_to_one() {
+        let mut widths = [8.0; 10];
+        widths[1] = 5.0;
+        let job = tabular_job("1,5 GB", &widths, FontId::default(), Color32::WHITE);
+        let pads: Vec<f32> = job.sections.iter().map(|s| s.leading_space).collect();
+        assert_eq!(job.text, "1,5 GB");
+        // egui joins the unpadded characters to the section before them.
+        assert_eq!(pads, [3.0]);
     }
 
     fn table() -> TmTable {
@@ -2835,23 +2960,6 @@ mod tests {
     /// point-wide stroke on the fractional boundary a sum of column widths
     /// really has splits its coverage between two pixels — the 2 px smudge —
     /// and stops lining up with the guide above it in the header.
-    #[test]
-    fn heat_separators_sit_on_a_physical_pixel_centre() {
-        for ppp in [1.0f32, 1.25, 1.5, 2.0] {
-            for left in [0.0f32, 37.3, 100.5, 512.75] {
-                let x = heat_separator_x(left, ppp);
-                let device = x * ppp - 0.5;
-                assert!(
-                    (device - device.round()).abs() < 1e-4,
-                    "ppp {ppp}: separator at {x} is not centred on a physical pixel"
-                );
-                assert!(
-                    (x - left).abs() <= 0.5 / ppp + 1e-6,
-                    "ppp {ppp}: separator moved more than half a pixel from {left}"
-                );
-            }
-        }
-    }
 
     #[test]
     fn saved_widths_restore_by_id() {
@@ -2914,22 +3022,25 @@ mod tests {
             .collect()
     }
 
-    /// Regression: the opaque heat band used to be painted AFTER the row
-    /// highlight, so hovering a process lit up only the name area and left
-    /// the blue value columns untouched.
+    /// Regression: hovering a process must light up the value columns too,
+    /// not only the name area. The cell tints are see-through, so the row
+    /// fill under them stays visible.
     #[test]
-    fn hover_highlight_reaches_the_blue_value_columns() {
+    fn hover_highlight_reaches_the_value_columns() {
         let table = table();
         let pal = crate::theme::DARK;
         let hover_fill = row_hover_fill(&pal);
         let rects = heat_row_frame(true);
         let numeric_left = table.col_width(0);
-        let painted_over_band = rects
-            .iter()
-            .any(|(rect, fill)| *fill == hover_fill && rect.right() > numeric_left + 1.0);
         assert!(
-            painted_over_band,
-            "hover fill must be re-applied across the value columns: {rects:?}"
+            rects
+                .iter()
+                .any(|(rect, fill)| *fill == hover_fill && rect.right() > numeric_left + 1.0),
+            "the hover fill must span the value columns: {rects:?}"
+        );
+        assert!(
+            rects.iter().all(|(_, fill)| fill.a() < 255),
+            "nothing opaque may cover it: {rects:?}"
         );
         assert!(
             !heat_row_frame(false)
@@ -2939,19 +3050,17 @@ mod tests {
         );
     }
 
-    /// Regression: cells whose value was zero were left unpainted, so idle
-    /// processes showed holes in the blue band.
     #[test]
-    fn every_value_cell_is_painted_even_at_zero() {
+    fn only_cells_with_a_value_are_tinted() {
         let pal = crate::theme::DARK;
         let rects = heat_row_frame(false);
-        for (label, intensity) in [("zero", 0.0f32), ("max", 1.0)] {
-            let want = crate::theme::heat_blue(&pal, intensity);
-            assert!(
-                rects.iter().any(|(_, fill)| *fill == want),
-                "{label}-intensity cell must be filled with {want:?}"
-            );
-        }
+        let tints = rects
+            .iter()
+            .filter(|(_, fill)| *fill != Color32::TRANSPARENT)
+            .count();
+        assert_eq!(tints, 1, "the idle cell stays clear: {rects:?}");
+        let max = crate::theme::heat_tint(&pal, 1.0);
+        assert!(rects.iter().any(|(_, fill)| *fill == max));
     }
 
     #[test]

@@ -701,7 +701,7 @@ keys! {
         "Zugesicherter Speicher",
         "Commit size",
     ],
-    ColDisk => ["Datenträger-E/A", "Disk I/O"],
+    ColDisk => ["Datenträger (I/O)", "Disk (I/O)"],
     ColNetwork => ["Netzwerk", "Network"],
     ColPid => ["PID", "PID"],
     ColUsername => ["Benutzername", "User name"],
@@ -887,7 +887,7 @@ keys! {
         "Für diesen Prozess melden die GPU-Leistungsindikatoren keinen Wert.",
         "The GPU performance counters report no value for this process."
     ],
-    ColDiskActivity => ["Aktive Datenträgerzeit", "Disk active time"],
+    ColDiskActivity => ["Datenträgerzeit", "Disk time"],
     ColIoOps => ["E/A-Vorgänge/s", "I/O operations/s"],
     ColHardFaults => ["Harte Seitenfehler/s", "Hard faults/s"],
     DiskActivityTooltip => [

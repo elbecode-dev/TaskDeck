@@ -1,4 +1,4 @@
-//! Theme: Windows-11-Task-Manager palette for dark and light mode plus the
+//! Theme: the navy palette for dark mode, a light one, and the
 //! blue heat-map gradient used by the table value cells.
 
 use std::sync::Arc;
@@ -8,6 +8,9 @@ use egui::{self, Color32, CornerRadius, FontFamily, FontId, Visuals};
 use tm_core::settings::TextSmoothing;
 
 /// Semibold UI face (`Segoe UI Variable` `wght: 600` on Win11, bold fallback elsewhere).
+/// How long the pointer rests before a tooltip opens.
+const TOOLTIP_DELAY_S: f32 = 0.45;
+
 pub fn font_semibold(size: f32) -> FontId {
     FontId::new(
         size,
@@ -169,8 +172,29 @@ pub fn text_smoothing() -> TextSmoothing {
     }
 }
 
+/// A soft elliptical light in the window background. Center and radii are in
+/// percent of the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Light {
+    pub at: (i16, i16),
+    pub radius: (u16, u16),
+    /// Premultiplied color at the center; it fades out to the rim.
+    pub color: Color32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
+    /// Colors of the gradient behind the floating panels, row by row: top
+    /// left, top middle, top right, then the middle and the bottom row.
+    pub backdrop: [Color32; 9],
+    /// Lights on top of the backdrop; a transparent one is not painted.
+    pub lights: [Light; 3],
+    /// See-through fill of a side panel and of cards (premultiplied).
+    pub glass: Color32,
+    /// The same for the middle panel that holds the page.
+    pub glass_content: Color32,
+    /// Second accent: bars and selections run from `accent` towards it.
+    pub accent_alt: Color32,
     pub window_bg: Color32,
     pub panel_bg: Color32,
     pub card_bg: Color32,
@@ -204,62 +228,106 @@ pub struct Palette {
     pub network_send_graph: Color32,
     pub stroke: Color32,
     pub chart_grid: Color32,
-    /// Floor of the heat gradient: the tint EVERY numeric cell carries, even
-    /// at zero. Win11 TM has no uncolored value cells, so neither do we.
-    pub heat_base: Color32,
     /// Top of the heat gradient (the column's busiest process).
     pub heat_high: Color32,
-    /// Thin separators drawn between heat cells inside the blue band.
-    pub heat_sep: Color32,
     /// Efficiency-mode leaf.
     pub ok_green: Color32,
     /// Suspended/paused status glyph.
     pub warn_orange: Color32,
 }
 
+/// DriveDeck's look on a dark color scheme (`#151d2b`, violet running to
+/// cyan): three soft lights on the ground and thin white glass on top.
 pub const DARK: Palette = Palette {
-    // Win11 TM dark: content area 0x191919, sidebar/chrome slightly lighter.
-    window_bg: Color32::from_rgb(0x19, 0x19, 0x19),
-    panel_bg: Color32::from_rgb(0x20, 0x20, 0x20),
-    card_bg: Color32::from_rgb(0x2b, 0x2b, 0x2b),
-    card_bg_hover: Color32::from_rgb(0x38, 0x38, 0x38),
-    card_bg_sunken: Color32::from_rgb(0x1b, 0x1b, 0x1b),
-    sidebar_bg: Color32::from_rgb(0x20, 0x20, 0x20),
-    text: Color32::from_rgb(0xff, 0xff, 0xff),
-    text_dim: Color32::from_rgb(0x9d, 0x9d, 0x9d),
-    accent: Color32::from_rgb(0x4c, 0xc2, 0xff),
-    accent_text: Color32::from_rgb(0x00, 0x1b, 0x2e),
-    cpu_graph: Color32::from_rgb(0x4c, 0xc2, 0xff),
-    memory_graph: Color32::from_rgb(0xa9, 0x72, 0xe8),
-    disk_graph: Color32::from_rgb(0x6f, 0xc2, 0x68),
-    network_graph: Color32::from_rgb(0xdc, 0x72, 0xb8),
-    gpu_graph: Color32::from_rgb(0xe0, 0x91, 0x4f),
-    // Indigo under the cyan total, gold against the green read, teal against
-    // the magenta receive.
-    cpu_kernel_graph: Color32::from_rgb(0x3a, 0x63, 0xd9),
-    disk_write_graph: Color32::from_rgb(0xe8, 0xa0, 0x20),
-    network_send_graph: Color32::from_rgb(0x45, 0xc4, 0xb0),
-    stroke: Color32::from_rgb(0x2d, 0x2d, 0x2d),
-    chart_grid: Color32::from_rgb(0x37, 0x37, 0x37),
-    heat_base: Color32::from_rgb(0x14, 0x27, 0x40),
-    heat_high: Color32::from_rgb(0x2e, 0x6f, 0xc4),
-    heat_sep: Color32::from_rgb(0x29, 0x32, 0x3f),
-    ok_green: Color32::from_rgb(0x6c, 0xcb, 0x6f),
-    warn_orange: Color32::from_rgb(0xf2, 0xa2, 0x3c),
+    backdrop: [Color32::from_rgb(0x15, 0x1d, 0x2b); 9],
+    lights: [
+        Light {
+            at: (24, -8),
+            radius: (36, 38),
+            color: Color32::from_rgba_premultiplied(36, 25, 69, 102),
+        },
+        Light {
+            at: (78, 108),
+            radius: (32, 41),
+            color: Color32::from_rgba_premultiplied(9, 40, 50, 84),
+        },
+        Light {
+            at: (96, 0),
+            radius: (24, 31),
+            color: Color32::from_rgba_premultiplied(35, 15, 37, 61),
+        },
+    ],
+    glass: Color32::from_rgba_premultiplied(11, 11, 11, 11),
+    glass_content: Color32::from_rgba_premultiplied(5, 5, 5, 5),
+    window_bg: Color32::from_rgb(0x15, 0x1d, 0x2b),
+    panel_bg: Color32::from_rgb(0x20, 0x27, 0x35),
+    card_bg: Color32::from_rgb(0x22, 0x2a, 0x37),
+    card_bg_hover: Color32::from_rgb(0x2f, 0x37, 0x46),
+    card_bg_sunken: Color32::from_rgb(0x1a, 0x22, 0x30),
+    sidebar_bg: Color32::from_rgb(0x20, 0x27, 0x35),
+    text: Color32::from_rgb(0xe7, 0xeb, 0xf0),
+    text_dim: Color32::from_rgb(0xa4, 0xab, 0xb6),
+    accent: Color32::from_rgb(0x8d, 0x66, 0xff),
+    accent_alt: Color32::from_rgb(0x4c, 0xc9, 0xf0),
+    accent_text: Color32::from_rgb(0x0f, 0x0a, 0x24),
+    cpu_graph: Color32::from_rgb(0x8d, 0x66, 0xff),
+    memory_graph: Color32::from_rgb(0xe0, 0x7b, 0xe0),
+    disk_graph: Color32::from_rgb(0x4c, 0xc9, 0xf0),
+    network_graph: Color32::from_rgb(0x3f, 0xe0, 0xb0),
+    gpu_graph: Color32::from_rgb(0xff, 0x9f, 0x0a),
+    cpu_kernel_graph: Color32::from_rgb(0x0a, 0x4e, 0xc2),
+    disk_write_graph: Color32::from_rgb(0xff, 0x64, 0x82),
+    network_send_graph: Color32::from_rgb(0xff, 0x64, 0x82),
+    stroke: Color32::from_rgb(0x2b, 0x34, 0x43),
+    chart_grid: Color32::from_rgb(0x2b, 0x33, 0x42),
+    heat_high: Color32::from_rgb(0x51, 0x42, 0x95),
+    ok_green: Color32::from_rgb(0x30, 0xd1, 0x58),
+    warn_orange: Color32::from_rgb(0xff, 0x9f, 0x0a),
 };
 
 pub const LIGHT: Palette = Palette {
-    window_bg: Color32::from_rgb(0xf3, 0xf3, 0xf3),
-    panel_bg: Color32::from_rgb(0xfb, 0xfb, 0xfb),
+    backdrop: [
+        Color32::from_rgb(0xbf, 0xea, 0xf2),
+        Color32::from_rgb(0xcf, 0xe2, 0xfd),
+        Color32::from_rgb(0xd5, 0xd4, 0xfb),
+        Color32::from_rgb(0xd6, 0xec, 0xfa),
+        Color32::from_rgb(0xe4, 0xee, 0xfd),
+        Color32::from_rgb(0xe2, 0xe3, 0xfc),
+        Color32::from_rgb(0xc8, 0xee, 0xe8),
+        Color32::from_rgb(0xdb, 0xe6, 0xfc),
+        Color32::from_rgb(0xe8, 0xdc, 0xf8),
+    ],
+    lights: [
+        Light {
+            at: (0, 0),
+            radius: (0, 0),
+            color: Color32::TRANSPARENT,
+        },
+        Light {
+            at: (0, 0),
+            radius: (0, 0),
+            color: Color32::TRANSPARENT,
+        },
+        Light {
+            at: (0, 0),
+            radius: (0, 0),
+            color: Color32::TRANSPARENT,
+        },
+    ],
+    glass: Color32::from_rgba_premultiplied(0xa8, 0xa8, 0xa8, 0xa8),
+    glass_content: Color32::from_rgba_premultiplied(0xa8, 0xa8, 0xa8, 0xa8),
+    accent_alt: Color32::from_rgb(0x0a, 0x9b, 0xc4),
+    window_bg: Color32::from_rgb(0xdb, 0xe8, 0xfb),
+    panel_bg: Color32::from_rgb(0xf4, 0xf8, 0xff),
     card_bg: Color32::from_rgb(0xff, 0xff, 0xff),
-    card_bg_hover: Color32::from_rgb(0xf0, 0xf6, 0xfc),
-    card_bg_sunken: Color32::from_rgb(0xed, 0xed, 0xed),
-    sidebar_bg: Color32::from_rgb(0xe9, 0xe9, 0xe9),
-    text: Color32::from_rgb(0x1a, 0x1a, 0x1a),
-    text_dim: Color32::from_rgb(0x5f, 0x5f, 0x5f),
-    accent: Color32::from_rgb(0x00, 0x6b, 0xbd),
+    card_bg_hover: Color32::from_rgb(0xe3, 0xee, 0xff),
+    card_bg_sunken: Color32::from_rgb(0xe8, 0xf0, 0xfd),
+    sidebar_bg: Color32::from_rgb(0xee, 0xf4, 0xff),
+    text: Color32::from_rgb(0x16, 0x21, 0x3d),
+    text_dim: Color32::from_rgb(0x4f, 0x5e, 0x85),
+    accent: Color32::from_rgb(0x1a, 0x5f, 0xd0),
     accent_text: Color32::WHITE,
-    cpu_graph: Color32::from_rgb(0x00, 0x78, 0xd4),
+    cpu_graph: Color32::from_rgb(0x0a, 0x74, 0xd0),
     memory_graph: Color32::from_rgb(0x74, 0x4d, 0xa9),
     disk_graph: Color32::from_rgb(0x2f, 0x82, 0x2f),
     network_graph: Color32::from_rgb(0x9b, 0x3f, 0x82),
@@ -269,11 +337,9 @@ pub const LIGHT: Palette = Palette {
     cpu_kernel_graph: Color32::from_rgb(0x5a, 0x3e, 0xa8),
     disk_write_graph: Color32::from_rgb(0xb0, 0x6a, 0x00),
     network_send_graph: Color32::from_rgb(0x0e, 0x7a, 0x6b),
-    stroke: Color32::from_rgb(0xdd, 0xdd, 0xdd),
-    chart_grid: Color32::from_rgb(0xe2, 0xe2, 0xe2),
-    heat_base: Color32::from_rgb(0xef, 0xf5, 0xfd),
-    heat_high: Color32::from_rgb(0x8a, 0xba, 0xea),
-    heat_sep: Color32::from_rgb(0xc8, 0xc8, 0xc8),
+    stroke: Color32::from_rgb(0xbc, 0xcf, 0xee),
+    chart_grid: Color32::from_rgb(0xd5, 0xe2, 0xf7),
+    heat_high: Color32::from_rgb(0x94, 0xbc, 0xfa),
     ok_green: Color32::from_rgb(0x0f, 0x7b, 0x0f),
     warn_orange: Color32::from_rgb(0x98, 0x5a, 0x00),
 };
@@ -372,6 +438,19 @@ pub fn install_visuals(ctx: &egui::Context) {
             // `tooltip_delay` rather than calling `request_repaint()` every
             // frame while the pointer moves over a tooltipped widget.
             style.interaction.show_tooltips_only_when_still = false;
+            // A tooltip waits until the pointer rests, also from one row to
+            // the next, so that running down a list does not drag a box over
+            // the rows below.
+            style.interaction.tooltip_delay = TOOLTIP_DELAY_S;
+            style.interaction.tooltip_grace_time = 0.0;
+            // Room inside tooltips and menus, and a soft edge under them.
+            style.spacing.menu_margin = egui::Margin::symmetric(10, 8);
+            style.visuals.popup_shadow = egui::Shadow {
+                offset: [0, 6],
+                blur: 18,
+                spread: 0,
+                color: Color32::from_black_alpha(if style.visuals.dark_mode { 110 } else { 40 }),
+            };
             // Menus, dialogs, tooltips and hover highlights appear at once.
             // egui fades each of them in over 0.2 s by default, which delays
             // what the user asked for and repaints on every refresh meanwhile.
@@ -575,26 +654,26 @@ pub fn dark_visuals() -> Visuals {
     let mut v = Visuals::dark();
     v.panel_fill = DARK.panel_bg;
     v.extreme_bg_color = DARK.window_bg;
-    v.faint_bg_color = Color32::from_rgb(0x24, 0x24, 0x24);
-    v.window_fill = Color32::from_rgb(0x2b, 0x2b, 0x2b);
+    v.faint_bg_color = Color32::from_rgb(0x1b, 0x23, 0x32);
+    v.window_fill = Color32::from_rgb(0x1e, 0x26, 0x36);
     v.selection.bg_fill = DARK.accent.gamma_multiply(0.35);
     v.selection.stroke = egui::Stroke::new(1.0, DARK.accent);
     // Checkbox/radio/slider backgrounds MUST contrast with the window fill
-    // (0x2b2b2b): a same-color fill with no stroke renders the control box
+    // (`window_fill`): a same-color fill with no stroke renders the control box
     // invisible until the first hover switches to the `hovered` visuals.
     // Keep `weak_bg_fill` for buttons; give must-fill widgets their own look.
-    v.widgets.inactive.bg_fill = Color32::from_rgb(0x37, 0x37, 0x37);
-    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x76, 0x76, 0x76));
+    v.widgets.inactive.bg_fill = Color32::from_rgb(0x28, 0x30, 0x40);
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x6b, 0x74, 0x86));
     v.widgets.inactive.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0xd4, 0xd4, 0xd4));
-    v.widgets.hovered.bg_fill = Color32::from_rgb(0x3a, 0x3a, 0x3a);
-    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x9a, 0x9a, 0x9a));
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0x32, 0x3b, 0x4d);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x9a, 0xa3, 0xb4));
     v.widgets.hovered.fg_stroke = egui::Stroke::new(1.6, Color32::WHITE);
-    v.widgets.active.bg_fill = Color32::from_rgb(0x40, 0x40, 0x40);
+    v.widgets.active.bg_fill = Color32::from_rgb(0x3a, 0x43, 0x56);
     v.widgets.active.bg_stroke = egui::Stroke::new(1.0, DARK.accent);
     v.widgets.active.fg_stroke = egui::Stroke::new(1.6, Color32::WHITE);
-    v.widgets.inactive.weak_bg_fill = Color32::from_gray(60);
-    v.widgets.hovered.weak_bg_fill = Color32::from_gray(70);
-    v.widgets.active.weak_bg_fill = Color32::from_gray(55);
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0x25, 0x2d, 0x3c);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x2f, 0x38, 0x49);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x36, 0x3f, 0x52);
     set_widget_corners(&mut v);
     v.override_text_color = Some(DARK.text);
     v
@@ -604,28 +683,31 @@ pub fn light_visuals() -> Visuals {
     let mut v = Visuals::light();
     v.panel_fill = LIGHT.panel_bg;
     v.extreme_bg_color = LIGHT.window_bg;
-    v.faint_bg_color = Color32::from_rgb(0xf6, 0xf6, 0xf6);
+    v.faint_bg_color = Color32::from_rgb(0xe8, 0xf0, 0xfd);
     v.window_fill = Color32::WHITE;
     v.selection.bg_fill = LIGHT.accent.gamma_multiply(0.30);
     v.selection.stroke = egui::Stroke::new(1.0, LIGHT.accent);
     // Same treatment as dark mode: visible border + fill for must-fill
     // widgets so checkboxes never blend into the dialog background.
     v.widgets.inactive.bg_fill = Color32::WHITE;
-    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x8a, 0x8a, 0x8a));
-    v.widgets.inactive.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0x33, 0x33, 0x33));
-    v.widgets.hovered.bg_fill = Color32::from_rgb(0xf0, 0xf6, 0xfc);
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x7d, 0x93, 0xbd));
+    v.widgets.inactive.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0x24, 0x35, 0x5c));
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0xe3, 0xee, 0xff);
     v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, LIGHT.accent);
-    v.widgets.hovered.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0x11, 0x11, 0x11));
-    v.widgets.active.bg_fill = Color32::from_rgb(0xe2, 0xee, 0xfa);
+    v.widgets.hovered.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0x0e, 0x18, 0x33));
+    v.widgets.active.bg_fill = Color32::from_rgb(0xd3, 0xe4, 0xff);
     v.widgets.active.bg_stroke = egui::Stroke::new(1.0, LIGHT.accent);
     v.widgets.active.fg_stroke = egui::Stroke::new(1.6, Color32::BLACK);
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0xdd, 0xe8, 0xfb);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xcf, 0xe0, 0xfc);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0xc0, 0xd6, 0xfb);
     set_widget_corners(&mut v);
     v.override_text_color = Some(LIGHT.text);
     v
 }
 
-/// Nearly square controls, like the dense tables around them. egui's own
-/// defaults are rounder and change between releases.
+/// Rounded controls, matching the panels. egui's own defaults change between
+/// releases.
 fn set_widget_corners(v: &mut Visuals) {
     let w = &mut v.widgets;
     for state in [
@@ -634,24 +716,21 @@ fn set_widget_corners(v: &mut Visuals) {
         &mut w.active,
         &mut w.open,
     ] {
-        state.corner_radius = CornerRadius::same(2);
+        state.corner_radius = CornerRadius::same(7);
     }
-    w.hovered.corner_radius = CornerRadius::same(3);
+    w.hovered.corner_radius = CornerRadius::same(8);
 }
 
-/// Map a normalized per-column intensity `[0..=1]` to the blue heat gradient
-/// used by every numeric table cell.
-///
-/// Two deliberate properties, both taken from Win11 TM:
-/// * `t == 0` still returns `heat_base` — an idle process shows a pale blue
-///   cell, never an unpainted hole in the band.
-/// * The ramp is ease-OUT (`sqrt`), not ease-in. Intensities are normalized
-///   against the column MAXIMUM, so with one busy process the entire rest of
-///   the column sits near zero; an ease-in curve collapsed all of them onto
-///   the base tint and made the heat map look binary.
-pub fn heat_blue(pal: &Palette, t: f32) -> Color32 {
-    let f = t.clamp(0.0, 1.0).sqrt();
-    lerp_rgb(pal.heat_base, pal.heat_high, f)
+/// The tint behind a numeric table cell, for a share `[0..=1]` of the column
+/// maximum: the accent, translucent so the glass and the row highlight show
+/// through. An idle cell is not tinted at all. The ramp is ease-out (`sqrt`):
+/// with one busy process the rest of a column sits near zero.
+pub fn heat_tint(pal: &Palette, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    if t <= 0.0 {
+        return Color32::TRANSPARENT;
+    }
+    pal.accent.gamma_multiply(0.06 + 0.32 * t.sqrt())
 }
 
 /// A subordinate tone of `color`: mixed `factor` of the way from the card
@@ -845,30 +924,18 @@ mod tests {
         }
     }
 
-    /// The heat map must have no unpainted floor and must rise smoothly:
-    /// an idle process still shows the base tint, and every step up in
-    /// intensity is at least as blue as the one below it.
     #[test]
-    fn heat_gradient_starts_at_the_base_tint_and_rises_monotonically() {
+    fn heat_tint_leaves_idle_cells_clear_and_rises_with_the_share() {
         for pal in [DARK, LIGHT] {
-            assert_eq!(heat_blue(&pal, 0.0), pal.heat_base);
-            assert_eq!(heat_blue(&pal, 1.0), pal.heat_high);
-            assert_eq!(heat_blue(&pal, -3.0), pal.heat_base, "clamped");
-            assert_eq!(heat_blue(&pal, 7.0), pal.heat_high, "clamped");
-
-            let mut previous = heat_blue(&pal, 0.0);
+            assert_eq!(heat_tint(&pal, 0.0), Color32::TRANSPARENT);
+            assert_eq!(heat_tint(&pal, -3.0), Color32::TRANSPARENT, "clamped");
+            assert_eq!(heat_tint(&pal, 7.0), heat_tint(&pal, 1.0), "clamped");
+            assert!(heat_tint(&pal, 0.05).a() >= 24, "5% of the maximum is seen");
+            assert!(heat_tint(&pal, 1.0).a() < 128, "the glass shows through");
+            let mut previous = 0;
             for step in 1..=20 {
-                let next = heat_blue(&pal, step as f32 / 20.0);
-                let toward_high = |a: Color32, b: Color32| {
-                    // distance to heat_high must never grow
-                    let d = |c: Color32| {
-                        (c.r() as i32 - pal.heat_high.r() as i32).abs()
-                            + (c.g() as i32 - pal.heat_high.g() as i32).abs()
-                            + (c.b() as i32 - pal.heat_high.b() as i32).abs()
-                    };
-                    d(b) <= d(a)
-                };
-                assert!(toward_high(previous, next), "step {step} regressed");
+                let next = heat_tint(&pal, step as f32 / 20.0).a();
+                assert!(next >= previous, "step {step} regressed");
                 previous = next;
             }
         }
@@ -926,21 +993,6 @@ mod tests {
         }
     }
 
-    /// A low but non-zero share of the column maximum must be visibly
-    /// bluer than an idle cell — the old ease-in curve crushed it back onto
-    /// the base tint and made the heat map look binary.
-    #[test]
-    fn small_intensities_are_visible_above_the_base() {
-        for pal in [DARK, LIGHT] {
-            let idle = heat_blue(&pal, 0.0);
-            let small = heat_blue(&pal, 0.05);
-            let delta = (small.r() as i32 - idle.r() as i32).abs()
-                + (small.g() as i32 - idle.g() as i32).abs()
-                + (small.b() as i32 - idle.b() as i32).abs();
-            assert!(delta >= 8, "5% of the column max is invisible: {delta}");
-        }
-    }
-
     #[test]
     fn installed_text_styles_and_light_visuals_match_contract() {
         let ctx = egui::Context::default();
@@ -961,11 +1013,11 @@ mod tests {
             assert_eq!(style.spacing.interact_size, egui::vec2(40.0, 18.0));
             assert_eq!(
                 style.visuals.widgets.inactive.corner_radius,
-                CornerRadius::same(2)
+                CornerRadius::same(7)
             );
             assert_eq!(
                 style.visuals.widgets.hovered.corner_radius,
-                CornerRadius::same(3)
+                CornerRadius::same(8)
             );
             assert!(!style.spacing.scroll.kinetic.rubber_band);
         }

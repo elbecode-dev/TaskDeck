@@ -50,6 +50,8 @@ struct Rig {
     dt: f64,
     /// How many tiles the last frame repainted.
     dirty_tiles: usize,
+    /// What the app asked of the window so far.
+    commands: Vec<egui::ViewportCommand>,
 }
 
 impl Rig {
@@ -99,6 +101,7 @@ impl Rig {
             prev_buf: vec![0u32; (W * H) as usize],
             dt: 1.0,
             dirty_tiles: 0,
+            commands: Vec::new(),
         }
     }
 
@@ -143,6 +146,9 @@ impl Rig {
             ctx.run_ui(raw, |ui| app.ui(ui, frame))
         };
 
+        if let Some(root) = output.viewport_output.get(&egui::ViewportId::ROOT) {
+            self.commands.extend(root.commands.iter().cloned());
+        }
         let ppp = output.pixels_per_point;
         let tw = (W as f32 * ppp).round() as u32;
         let th = (H as f32 * ppp).round() as u32;
@@ -216,7 +222,9 @@ impl Rig {
     /// The position of a text shape reading exactly `label` in the previous
     /// frame, so a click can land on the widget that drew it.
     fn find_text(&self, label: &str) -> Option<Pos2> {
-        self.last_shapes.iter().find_map(|clipped| {
+        // From the top layer down: the inspector names processes too, and is
+        // painted before the page.
+        self.last_shapes.iter().rev().find_map(|clipped| {
             if let egui::Shape::Text(t) = &clipped.shape
                 && t.galley.job.text == label
             {
@@ -459,4 +467,49 @@ fn an_open_dialog_or_menu_leaves_a_static_frame_alone() {
     rig.step(Vec::new());
     let repainted = settle(&mut rig, "settings");
     assert_eq!(repainted, 0, "tiles behind the dialog");
+}
+
+/// The window manager takes over the pointer on `StartDrag`, so a title bar
+/// that asks for it on a press over a button swallows the click: the three
+/// buttons did nothing on a real desktop, while without a window manager they
+/// seemed to work.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_press_on_a_window_button_is_a_click_not_a_window_drag() {
+    use egui::{Color32, ViewportCommand as Cmd};
+    let mut rig = Rig::new(Tab::Processes);
+    // Longer between press and release, egui no longer calls it a click.
+    rig.dt = 0.05;
+    rig.step(Vec::new());
+    rig.step(Vec::new());
+    let buttons = [
+        (Color32::from_rgb(0xfe, 0xbc, 0x2e), Cmd::Minimized(true)),
+        (Color32::from_rgb(0x28, 0xc8, 0x40), Cmd::Maximized(true)),
+        (Color32::from_rgb(0xff, 0x5f, 0x57), Cmd::Close),
+    ];
+    let mut leftmost = f32::MAX;
+    for (color, wanted) in buttons {
+        let center = rig
+            .last_shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle) if circle.fill == color => Some(circle.center),
+                _ => None,
+            })
+            .expect("the button is painted");
+        leftmost = leftmost.min(center.x);
+        rig.commands.clear();
+        click(&mut rig, center);
+        rig.step(Vec::new());
+        assert!(
+            !rig.commands.contains(&Cmd::StartDrag),
+            "{wanted:?}: {:?}",
+            rig.commands
+        );
+        assert!(rig.commands.contains(&wanted), "{:?}", rig.commands);
+    }
+    // The bar beside them still moves the window.
+    rig.commands.clear();
+    click(&mut rig, Pos2::new(leftmost - 60.0, 24.0));
+    assert!(rig.commands.contains(&Cmd::StartDrag), "{:?}", rig.commands);
 }

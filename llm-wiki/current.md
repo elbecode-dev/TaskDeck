@@ -24,6 +24,21 @@ default `kernel.perf_event_paranoid`. Linux also has a StatusNotifierItem
 tray, NVML-based NVIDIA telemetry, full hwmon/thermal/RAPL polling, a one-command
 installer and an Arch package — see `linux-core-service.md`.
 
+## Process list polish (2026-12-31)
+
+- Columns are never narrower than their header label (`TmTable::fit_labels`);
+  `stretch_column` gives Name the spare room while its width is the default.
+  Neither changes what `stored_widths` saves.
+- Default value order is CPU, Memory, Disk I/O, Network, GPU, Disk time
+  (`value_columns::DEFAULT_ORDER`), no longer the logical order.
+- `merge_program_families` groups Linux background and system records across
+  parents by program or `SERVICE_FAMILIES`, per user. Shells and interpreters
+  without a known script stay apart, since End task takes the whole group.
+- `IconCache::lacks_own_icon` selects the drawn cog/terminal outside Apps.
+- The inspector has no graphs: the user had the CPU and memory cards removed.
+- `tablekit::paint_number` pads digits for fonts without equal-width digits
+  (Inter, Cantarell, Adwaita Sans).
+
 ## Linux CPU cost round (2026-12-10)
 
 An external audit of Linux CPU spikes was checked claim by claim; the rules it left:
@@ -959,9 +974,8 @@ batches (see `log/recent.md` 2026-09-17 for the commit-level detail).
   hairlines on pixel centres). The per-core grid was the visible case: its
   cell size is `(width - gaps) / columns` and therefore always fractional.
   Table column guides follow the same rule (`tablekit::guide_width` +
-  `GuiRounding::round_to_pixel_center`) and so do the heat band's own cell
-  separators (`heat_separator_x`): the band paints over the row divider, so
-  inside the numeric block those are the lines a reader sees.
+  `GuiRounding::round_to_pixel_center`). The numeric block has no row
+  dividers; its cell tints keep the columns apart.
 - **Ethernet reads in bytes.** Card, chart scale, readout and Receive/Send
   stats use KB/s and MB/s; only the negotiated link speed stays in bits, now
   switching to Gbps above 1000 Mbps. Byte-rate charts also scale to a rounded
@@ -1240,14 +1254,12 @@ fork's [FORK.md](https://github.com/aufkrawall/egui-clearcpu/blob/clearcpu/FORK.
   `process_ops::efficiency_mode_state` and pinned by an integration test.
   The flag now refreshes on its own 2 s sub-TTL inside the 10 s attribute
   cache, because it is a live status, not a slow-changing attribute.
-- **Heat map.** Every numeric cell is painted from a continuous
-  `theme::heat_blue` gradient whose floor is `heat_base`, so idle processes
-  no longer leave unpainted holes in the blue band. The curve is ease-OUT:
-  intensities are normalized against the column maximum, and the previous
-  ease-in curve collapsed everything but the top consumer onto the base tint.
-- **Row hover reaches the value columns.** `TmTable::row` records its
-  selection/hover fill; `heat_cells` re-applies it over the opaque blue band
-  it paints. Light mode uses a dark wash instead of an invisible white one.
+- **Heat map.** Numeric cells get a see-through accent tint
+  (`theme::heat_tint`), none at zero; solid cell blocks looked foreign on the
+  glass panels. The curve is ease-OUT: intensities are normalized against the
+  column maximum, and an ease-in curve collapsed everything but the top
+  consumer to nothing. The row's selection/hover fill shows through the tints.
+  Light mode uses a dark wash instead of an invisible white one.
 - **Status column glyphs on Processes**: orange pause (suspended) and green
   leaf (efficiency mode), with the wording in the row tooltip; only
   "not responding" stays as text. A collapsed group row (`Brave Browser (24)`)
@@ -2245,4 +2257,36 @@ The window itself is now treated as a thing that can fail, not as a given:
   changing the stored widths.
 - Sandboxed UI runs cannot use `fc-match` (it is "not trusted" under `bwrap`),
   so font fallback must be checked on the normal system.
+
+## App history identity and program icons
+
+- An interpreter's processes (`model::is_interpreter`) are keyed by path plus
+  program name (`app_history::HOSTED`), otherwise every Python script sums up
+  under one. `ProcessEntry::hosted_program` also names the icon to look up,
+  while file actions keep using the executable.
+- `xdg_icons` falls back to the last part of a reverse-DNS desktop id, the
+  application folder below `lib`/`opt`/`share`, and drops `_wayland`/`_x11`.
+
+## Glass panel design (unreleased)
+
+- `crates/tm-app/src/chrome.rs` owns the floating-panel frame, breadcrumb,
+  sidebar device meters and inspector. The inspector only appears from
+  `INSPECTOR_MIN_WINDOW_W`; below that the tables need the width.
+- The inspector computes once per snapshot and selection, not per repaint.
+- The inspector names processes too and is painted before the page: tests that
+  look up a row by its text must search from the last painted shape.
+- `chrome::backdrop` paints the ground (`Palette::backdrop`, `lights`) under
+  the `glass` side panels and the `glass_content` middle panel. The software
+  renderer presents XRGB, so the desktop cannot show through the window; that
+  would need alpha in softbuffer and egui_software.
+- The dark palette is taken from DriveDeck (`drivedeck.py`: card and side
+  alphas, the three lights, violet accent running to cyan), resolved for the
+  Plasma scheme it derives from at run time; here the values are fixed. Its
+  window itself is 98.5 % opaque with blur, so little is lost without alpha.
+- On Linux (`chrome::OWN_TITLEBAR`) the window is undecorated: the top panel
+  is the title bar and `chrome::resize_edges` handles resizing.
+- `StartDrag` hands the pointer to the window manager. A drag strip acts on
+  `contains_pointer`, which is true beneath other widgets too, so strips must
+  never overlap a button. Without a window manager (the screenshot sandbox)
+  such an overlap looks fine; `damage_tests` checks the commands instead.
 

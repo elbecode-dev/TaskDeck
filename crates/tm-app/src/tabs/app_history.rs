@@ -17,7 +17,7 @@ fn columns() -> Vec<TmColumn> {
         // Only metrics we actually measure. The old fake "Notifications"
         // column (hard-coded "0 MB") was removed until a real Windows data
         // source exists (implement.md §16.8).
-        TmColumn::text("name", i18n::tr(K::ColName), 340.0),
+        TmColumn::text("name", i18n::tr(K::ColName), 440.0),
         TmColumn::num("cpu", i18n::tr(K::ColCpuTime), 150.0),
         TmColumn::num("net", i18n::tr(K::ColNetwork), 140.0),
     ]
@@ -67,10 +67,13 @@ fn resolve_row_icon_path(
     shown: &str,
     latest_snap: Option<&tm_core::model::Snapshot>,
 ) -> Option<String> {
-    if let Some(path) = db_icons
-        .get(key)
-        .and_then(|p| crate::icon_cache::usable_icon_path(p))
-    {
+    // Linux also stores a bare program name (an interpreter's script).
+    let stored = db_icons.get(key).map(String::as_str);
+    #[cfg(target_os = "linux")]
+    let stored = stored.map(str::trim).filter(|p| !p.is_empty());
+    #[cfg(not(target_os = "linux"))]
+    let stored = stored.and_then(crate::icon_cache::usable_icon_path);
+    if let Some(path) = stored {
         return Some(path.to_string());
     }
     // On Linux a bare command name is a legitimate lookup key: `icon_or_default`
@@ -96,6 +99,32 @@ fn resolve_row_icon_path(
             }
         })
     })
+}
+
+/// Adds the folder to rows that share their name, such as an installed and a
+/// freshly built copy of one program.
+fn tell_apart(rows: &mut [Row]) {
+    let mut count = std::collections::HashMap::<String, usize>::new();
+    for row in rows.iter() {
+        *count.entry(row.name.to_lowercase()).or_default() += 1;
+    }
+    for row in rows {
+        if count[&row.name.to_lowercase()] < 2 {
+            continue;
+        }
+        let path = row.key.split(tm_core::app_history::HOSTED).next();
+        let mut dirs: Vec<&str> = path
+            .unwrap_or_default()
+            .rsplit(['/', '\\'])
+            .skip(1)
+            .filter(|part| !part.is_empty())
+            .take(2)
+            .collect();
+        if !dirs.is_empty() {
+            dirs.reverse();
+            row.name = format!("{} ({})", row.name, dirs.join("/"));
+        }
+    }
 }
 
 /// egui temp-data key of the keyboard selection: the row OWNER (the display
@@ -208,29 +237,18 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
     );
 
     let since = format::format_date(app.app_history_db.since_epoch_s());
-    ui.horizontal(|ui| {
-        ui.add_space(16.0);
-        ui.vertical(|ui| {
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} {since} {}",
-                    i18n::tr(K::HistorySinceLine),
-                    i18n::tr(K::HistoryForAccounts)
-                ))
-                .size(13.0),
-            );
-            ui.label(
-                egui::RichText::new(i18n::tr(K::HistoryLocalNote))
-                    .size(12.0)
-                    .color(pal.text_dim),
-            );
+    // What the numbers cover on the left, the one command on the right.
+    // Both end where the table below ends, not at the far side of the panel.
+    const INFO_H: f32 = 38.0;
+    let table = app.make_table("apphistory", columns());
+    let table_w: f32 = (0..3).map(|i| table.col_width(i)).sum();
+    ui.allocate_ui_with_layout(
+        egui::vec2(table_w.max(560.0).min(ui.available_width()), INFO_H),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
             let clear = ui.add(
-                egui::Button::new(
-                    egui::RichText::new(i18n::tr(K::ClearHistoryLink))
-                        .size(13.0)
-                        .color(pal.accent),
-                )
-                .frame(false),
+                egui::Button::new(egui::RichText::new(i18n::tr(K::ClearHistoryLink)).size(13.0))
+                    .min_size(egui::vec2(0.0, 28.0)),
             );
             if clear.clicked() {
                 // Clearing wipes the whole database; park behind a confirm
@@ -240,9 +258,37 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
             if ui.is_enabled() {
                 crate::app_ui::finish_page_controls(ui, app.tab, &[clear]);
             }
-        });
-    });
-    ui.add_space(6.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), INFO_H),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    let line = |ui: &mut egui::Ui, text: egui::RichText| {
+                        ui.horizontal(|ui| {
+                            ui.add_space(16.0);
+                            ui.add(egui::Label::new(text).truncate());
+                        });
+                    };
+                    line(
+                        ui,
+                        egui::RichText::new(format!(
+                            "{} {since} {}",
+                            i18n::tr(K::HistorySinceLine),
+                            i18n::tr(K::HistoryForAccounts)
+                        ))
+                        .size(13.0),
+                    );
+                    line(
+                        ui,
+                        egui::RichText::new(i18n::tr(K::HistoryLocalNote))
+                            .size(12.0)
+                            .color(pal.text_dim),
+                    );
+                },
+            );
+        },
+    );
+    ui.add_space(10.0);
 
     let q = crate::search::Query::new(&app.search);
     let latest_snap = app.latest_snapshot();
@@ -275,8 +321,9 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                     network_available: v.network_available,
                 }
             })
-            .filter(|row| q.matches_any([row.name.as_str()]))
             .collect();
+        tell_apart(&mut rows);
+        rows.retain(|row| q.matches_any([row.name.as_str()]));
         rows.sort_by(|a, b| compare_rows(a, b, sort));
         let max_cpu = rows
             .iter()
@@ -400,8 +447,7 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                     set_selected_name(ui.ctx(), Some(row.key.clone()));
                     // The row painted its fill BEFORE this frame's click was
                     // known, so the clicked row would light up one frame late.
-                    // Repaint it now and re-arm the overlay so the heat band
-                    // (painted later in this same row pass) re-applies it.
+                    // Repaint it now.
                     table.repaint_row_selected(ui, &pal, rect);
                 }
                 let tex = app.shared.icons.icon_or_default(
@@ -422,7 +468,8 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                     tablekit::HeatCell::new(
                         tablekit::norm(row.cpu_seconds, max_cpu),
                         format::format_cpu_time(row.cpu_seconds),
-                    ),
+                    )
+                    .quiet(row.cpu_seconds < 0.5),
                     tablekit::HeatCell::new(
                         if row.network_available {
                             tablekit::norm(row.network_bytes as f64, max_net)
@@ -434,7 +481,8 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                         } else {
                             std::borrow::Cow::Borrowed("—")
                         },
-                    ),
+                    )
+                    .quiet(!row.network_available || row.network_bytes == 0),
                 ];
                 table.heat_cells(ui, &pal, rect, 1, &cells);
                 // A "—" the user can hover explains itself (same reasons the
@@ -534,6 +582,26 @@ pub fn clear_history_dialog(app: &mut TaskManApp, ctx: &egui::Context, pal: &the
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_sharing_a_name_show_their_folder() {
+        let row = |key: &str, name: &str| Row {
+            key: key.into(),
+            name: name.into(),
+            icon_path: None,
+            cpu_seconds: 0.0,
+            network_bytes: 0,
+            network_available: false,
+        };
+        let mut rows = [
+            row("/usr/bin/tool", "tool"),
+            row("/home/u/src/tool/target/release/tool", "tool"),
+            row("/usr/bin/other", "other"),
+        ];
+        tell_apart(&mut rows);
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["tool (usr/bin)", "tool (target/release)", "other"]);
+    }
 
     /// Linux's contract differs on purpose: a bare command name IS a lookup
     /// key there (the `.desktop` index resolves it), so a blank stored path

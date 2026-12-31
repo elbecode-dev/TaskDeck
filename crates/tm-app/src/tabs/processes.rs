@@ -64,8 +64,8 @@ pub fn column_ids() -> Vec<&'static str> {
 /// the user turned on, then the numeric block in the user's drag order.
 fn columns(value_order: &[usize], info: &[InfoColumn]) -> Vec<TmColumn> {
     let mut leading = vec![
-        TmColumn::text("name", i18n::tr(K::ColName), 360.0),
-        TmColumn::text("status", i18n::tr(K::ColStatus), 190.0),
+        TmColumn::text("name", i18n::tr(K::ColName), NAME_W),
+        TmColumn::text("status", i18n::tr(K::ColStatus), STATUS_W),
     ];
     leading.extend(
         info.iter()
@@ -73,6 +73,11 @@ fn columns(value_order: &[usize], info: &[InfoColumn]) -> Vec<TmColumn> {
     );
     value_columns::columns(leading, value_order)
 }
+
+/// The Name column before it takes up the room the others leave.
+const NAME_W: f32 = 300.0;
+/// Status holds glyphs only; their words are tooltips.
+const STATUS_W: f32 = 80.0;
 
 /// Optional descriptive columns, offered from the header's context menu in
 /// native Task Manager's order. They sit between Status and the numeric block
@@ -176,6 +181,18 @@ fn category_label(category: ProcCategory) -> &'static str {
         ProcCategory::System => i18n::tr(K::TypeSystem),
         ProcCategory::Unknown => i18n::tr(K::GroupUnknown),
     }
+}
+
+/// An icon other than the executable's: a packaged application's logo, or the
+/// script an interpreter runs, looked up by name. File actions keep using the
+/// executable.
+fn row_logo(p: &ProcessEntry) -> Option<tm_core::model::PackageLogo> {
+    p.package_logo.clone().or_else(|| {
+        p.hosted_program().map(|name| tm_core::model::PackageLogo {
+            dark: name.to_string(),
+            light: name.to_string(),
+        })
+    })
 }
 
 impl RowData {
@@ -757,7 +774,11 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
 
     let avail = tablekit::table_avail(ui);
     // A small window shows at least CPU and Memory: Status gives way first.
-    table.fit_leading(avail, 200.0, &[(1, 80.0), (0, 200.0)]);
+    table.fit_labels(ui);
+    // All columns on screen if the Name column can give up enough for that.
+    let values_w = table.total_width() - table.col_width(0) - table.col_width(1);
+    table.fit_leading(avail - 1.0, values_w, &[(1, STATUS_W), (0, 200.0)]);
+    table.stretch_column(0, avail - 1.0);
     // Where the header row lands, captured before the table consumes the
     // space: a right-click there opens the column menu (see `header_menu`).
     let header_rect = egui::Rect::from_min_size(
@@ -1160,6 +1181,15 @@ fn family_label(head: &ProcessEntry, members: &[&ProcessEntry]) -> String {
         .all(|member| member.name.eq_ignore_ascii_case("svchost.exe"))
     {
         i18n::tr(K::ServiceHost).to_string()
+    } else if let Some(family) = service_family(&head.name)
+        && members.iter().all(|member| {
+            member.desktop_role.is_some() && service_family(&member.name) == Some(family)
+        })
+        && members
+            .iter()
+            .any(|member| !member.name.eq_ignore_ascii_case(&head.name))
+    {
+        family.to_string()
     } else {
         process_display_name(head)
     }
@@ -1419,14 +1449,10 @@ fn prepare_auto_fit_widths(
                 + 66.0
                 + row.depth as f32 * 22.0,
         );
-        // The Status cell renders glyphs plus at most the "not responding"
-        // text, so auto-fit measures exactly that, not the tooltip wording.
-        let glyphs = u8::from(row.status == ProcStatus::Suspended) + u8::from(row.power_throttled);
-        let mut status_w = 20.0 + f32::from(glyphs) * STATUS_GLYPH_W;
-        if row.status == ProcStatus::NotResponding {
-            status_w += tablekit::text_width(ui, i18n::tr(K::StNotResponding), tablekit::FONT_ROW);
-        }
-        widths[1] = widths[1].max(status_w);
+        // The Status cell renders glyphs only, so auto-fit measures those and
+        // not the tooltip wording.
+        let glyphs = u8::from(row.status != ProcStatus::Running) + u8::from(row.power_throttled);
+        widths[1] = widths[1].max(20.0 + f32::from(glyphs) * STATUS_GLYPH_W);
         for (i, col) in info_cols.iter().enumerate() {
             let text = col.text(row);
             widths[FIXED_COLS + i] = widths[FIXED_COLS + i]
@@ -1546,17 +1572,26 @@ fn row_ui<'a>(
     }
 
     // One lookup per distinct image per frame, not per row: see `row_icon`.
-    let tex = table.row_icon(
-        ui.ctx(),
-        &app.shared.icons,
-        &app.actions,
-        row.icon_key(ui.visuals().dark_mode),
-    );
-    table.icon_cell(
-        ui,
-        rect.translate(egui::vec2(row.depth as f32 * 22.0, 0.0)),
-        tex.as_ref(),
-    );
+    let icon_key = row.icon_key(ui.visuals().dark_mode);
+    let tex = table.row_icon(ui.ctx(), &app.shared.icons, &app.actions, icon_key);
+    let icon_row = rect.translate(egui::vec2(row.depth as f32 * 22.0, 0.0));
+    // Outside the applications, a program without an icon of its own gets a
+    // quiet glyph instead of the theme's colourful placeholder.
+    if row.category != ProcCategory::App && app.shared.icons.lacks_own_icon(icon_key) {
+        let glyph = if tm_core::model::is_interpreter(&row.image) {
+            Icon::Terminal
+        } else {
+            Icon::Cog
+        };
+        crate::icons::draw_at(
+            ui,
+            table.icon_rect(icon_row),
+            glyph,
+            pal.text_dim.gamma_multiply(0.8),
+        );
+    } else {
+        table.icon_cell(ui, icon_row, tex.as_ref());
+    }
     let name_rect = table.col_rect(0, rect);
     let name_x = name_rect.left() + 56.0 + row.depth as f32 * 22.0;
     // The name is painted clipped; when the column is too narrow the full name
@@ -1623,7 +1658,8 @@ fn row_ui<'a>(
     }
     cells.clear();
     for &li in &app.processes_state.value_order {
-        cells.push(HeatCell::new(row.heat[li], row.cells[li].as_ref()));
+        let quiet = value_columns::is_quiet(li, row.values[li], value_known(row, li));
+        cells.push(HeatCell::new(row.heat[li], row.cells[li].as_ref()).quiet(quiet));
     }
     table.heat_cells(
         ui,
@@ -1805,8 +1841,27 @@ fn name_clipped(ui: &egui::Ui, name: &str, font: f32, room: f32) -> bool {
     tablekit::text_width(ui, name, font) + 10.0 > room
 }
 
-/// Paint the Status cell: glyphs first, then any remaining text after them,
-/// and report what the glyph under the cursor means.
+/// The glyphs of a row's status, with what each one means.
+fn status_glyphs(row: &RowData, pal: &theme::Palette) -> Vec<(Icon, egui::Color32, &'static str)> {
+    let mut glyphs = Vec::new();
+    if row.status == ProcStatus::NotResponding {
+        glyphs.push((
+            Icon::SlashCircle,
+            pal.heat_high,
+            i18n::tr(K::StNotResponding),
+        ));
+    }
+    if row.status == ProcStatus::Suspended {
+        glyphs.push((Icon::Pause, pal.warn_orange, i18n::tr(K::StSuspended)));
+    }
+    if row.power_throttled {
+        glyphs.push((Icon::Leaf, pal.ok_green, i18n::tr(K::StEfficiencyMode)));
+    }
+    glyphs
+}
+
+/// Paint the Status cell's glyphs, centred, and report what the glyph under
+/// the cursor means.
 ///
 /// The word behind each glyph stays discoverable through the ROW's tooltip
 /// rather than a widget of its own: an extra hover target stacked on the row
@@ -1821,47 +1876,33 @@ fn status_cell(
 ) -> (Option<&'static str>, Option<egui::Rect>) {
     let cell = table.col_rect(1, rect);
     let pointer = ui.ctx().pointer_latest_pos();
-    let mut x = cell.left() + 10.0;
+    // A healthy row, which is nearly every row, has nothing to build.
+    let glyphs = if row.status == ProcStatus::Running && !row.power_throttled {
+        Vec::new()
+    } else {
+        status_glyphs(row, pal)
+    };
+    let mut x = cell.center().x - STATUS_GLYPH_W * glyphs.len() as f32 * 0.5;
     let mut hovered = None;
-    let mut glyph_rects = [egui::Rect::NOTHING; 2];
-    let mut glyph_count = 0usize;
-    let mut glyph = |icon: Icon, color: egui::Color32, tip: &'static str| {
+    let mut hits = Vec::with_capacity(glyphs.len());
+    for (icon, color, tip) in glyphs {
         let r = egui::Rect::from_center_size(
-            egui::Pos2::new(x + 8.0, rect.center().y),
+            egui::Pos2::new(x + STATUS_GLYPH_W * 0.5, rect.center().y),
             egui::vec2(16.0, 16.0),
         );
         if cell.contains(r.right_center()) {
             crate::icons::draw_at(ui, r, icon, color);
             let hit = r.expand(3.0);
-            if glyph_count < glyph_rects.len() {
-                glyph_rects[glyph_count] = hit;
-                glyph_count += 1;
-            }
+            hits.push(hit);
             if pointer.is_some_and(|p| hit.contains(p)) {
                 hovered = Some(tip);
             }
         }
         x += STATUS_GLYPH_W;
-    };
-    if row.status == ProcStatus::Suspended {
-        glyph(Icon::Pause, pal.warn_orange, i18n::tr(K::StSuspended));
     }
-    if row.power_throttled {
-        glyph(Icon::Leaf, pal.ok_green, i18n::tr(K::StEfficiencyMode));
-    }
-    if row.status == ProcStatus::NotResponding {
-        let text_rect = egui::Rect::from_min_max(egui::Pos2::new(x, cell.top()), cell.max);
-        ui.painter_at(text_rect).text(
-            egui::Pos2::new(x, rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            i18n::tr(K::StNotResponding),
-            egui::FontId::proportional(tablekit::FONT_ROW),
-            pal.text,
-        );
-    }
-    let stable = pointer.filter(|p| cell.contains(*p)).map(|p| {
-        tablekit::rect_excluding_subrects_containing(cell, &glyph_rects[..glyph_count], p)
-    });
+    let stable = pointer
+        .filter(|p| cell.contains(*p))
+        .map(|p| tablekit::rect_excluding_subrects_containing(cell, &hits, p));
     (hovered, stable)
 }
 
@@ -2851,9 +2892,90 @@ fn flat_layout<'a>(
         }
         family_heads.insert(head, run);
     }
+    merge_program_families(members, &mut family_heads, &mut swallowed);
     FlatLayout {
         family_heads,
         swallowed,
+    }
+}
+
+/// Services made of several programs, by the start of their image names (which
+/// Linux cuts to 15 characters).
+const SERVICE_FAMILIES: [(&str, &str); 8] = [
+    ("akonadi", "akonadi"),
+    ("at-spi", "at-spi"),
+    ("dbus-broker", "dbus-broker"),
+    ("gvfs", "gvfs"),
+    ("pipewire", "pipewire"),
+    ("xdg-desktop-por", "xdg-desktop-portal"),
+    ("xdg-document-po", "xdg-desktop-portal"),
+    ("xdg-permission-", "xdg-desktop-portal"),
+];
+
+fn service_family(name: &str) -> Option<&'static str> {
+    let name = name.to_ascii_lowercase();
+    SERVICE_FAMILIES
+        .iter()
+        .find(|(prefix, _)| name.starts_with(prefix))
+        .map(|&(_, family)| family)
+}
+
+/// What a background process is grouped by although its siblings have another
+/// parent: one program started several times, or the parts of one service.
+///
+/// Linux records (the ones with a desktop role) only. Shells and interpreters
+/// without a known script stay apart: two of them share nothing.
+fn program_family(p: &ProcessEntry) -> Option<String> {
+    if p.desktop_role.is_none() || p.has_window || p.synthetic {
+        return None;
+    }
+    // The listed services first: dbus-broker counts as a core image, and its
+    // launcher and broker still belong on one line.
+    if let Some(family) = service_family(&p.name) {
+        return Some(family.to_string());
+    }
+    if is_system_boundary(&p.name) {
+        return None;
+    }
+    let interpreter = tm_core::model::is_interpreter(&p.name);
+    match p.hosted_program() {
+        // A script known by name; "bash" alone says nothing about what runs.
+        Some(program) if !tm_core::model::is_interpreter(program) => Some(program.to_lowercase()),
+        Some(_) => None,
+        None if interpreter => None,
+        None => Some(p.name.to_lowercase()),
+    }
+}
+
+/// Fold the rows of one program family into the oldest of them, within a
+/// section and a user: ending a group must not reach into someone else's
+/// processes.
+fn merge_program_families<'a>(
+    members: &[&'a ProcessEntry],
+    family_heads: &mut HashMap<u32, Vec<&'a ProcessEntry>>,
+    swallowed: &mut HashSet<u32>,
+) {
+    let mut programs: HashMap<(String, Option<&str>), Vec<&'a ProcessEntry>> = HashMap::new();
+    for p in members.iter().copied() {
+        if !swallowed.contains(&p.pid)
+            && let Some(family) = program_family(p)
+        {
+            programs
+                .entry((family, p.user.as_deref()))
+                .or_default()
+                .push(p);
+        }
+    }
+    for heads in programs.into_values().filter(|heads| heads.len() > 1) {
+        // `members` come oldest first, so the group keeps its head (and its
+        // open state) while younger processes come and go.
+        let head = heads[0].pid;
+        let mut all = Vec::new();
+        for p in heads {
+            all.extend(family_heads.remove(&p.pid).unwrap_or_else(|| vec![p]));
+        }
+        swallowed.extend(all.iter().skip(1).map(|member| member.pid));
+        family_heads.insert(head, all);
     }
 }
 
@@ -2896,7 +3018,7 @@ fn emit_flat_with_family_groups<'a>(
                 depth: 0,
                 name: format!("{} [{}]", family_label(p, fam), fam.len()),
                 icon_path: crate::icon_cache::row_icon_key(p.exe_path.as_deref()),
-                logo: p.package_logo.clone(),
+                logo: row_logo(p),
                 category: p.category,
                 publisher: p.company.clone(),
                 image: p.name.clone(),
@@ -3346,7 +3468,7 @@ fn make_own_row(p: &ProcessEntry, depth: usize) -> DisplayRow {
         depth,
         name: process_display_name(p),
         icon_path: crate::icon_cache::row_icon_key(p.exe_path.as_deref()),
-        logo: p.package_logo.clone(),
+        logo: row_logo(p),
         category: p.category,
         publisher: p.company.clone(),
         image: p.name.clone(),
@@ -3534,7 +3656,7 @@ fn emit_tree<'a>(
             depth: 0,
             name: format!("{} [{}]", process_display_name(root), members.len()),
             icon_path: crate::icon_cache::row_icon_key(root.exe_path.as_deref()),
-            logo: root.package_logo.clone(),
+            logo: row_logo(root),
             category: root.category,
             publisher: root.company.clone(),
             image: root.name.clone(),
@@ -3917,6 +4039,53 @@ mod tests {
         p.cpu_pct = Some(1.0 * pid as f32);
         p.mem_bytes = 1000 * pid as u64;
         p
+    }
+
+    /// What a Linux background process looks like to the grouping.
+    fn daemon(pid: u32, ppid: u32, name: &str, user: &str) -> ProcessEntry {
+        let mut p = proc(pid, Some(ppid), name, ProcCategory::Background);
+        p.desktop_role = Some(tm_core::classify::DesktopRoleEvidence::Background);
+        p.user = Some(user.into());
+        p
+    }
+
+    #[test]
+    fn background_programs_group_by_program_and_service_across_parents() {
+        let processes = vec![
+            daemon(10, 1, "akonadiserver", "me"),
+            daemon(11, 2, "akonadi_control", "me"),
+            daemon(12, 3, "akonadi_maildir", "me"),
+            daemon(20, 4, "inotifywait", "me"),
+            daemon(21, 5, "inotifywait", "me"),
+            daemon(22, 6, "inotifywait", "other"),
+            daemon(30, 7, "bash", "me"),
+            daemon(31, 8, "bash", "me"),
+            daemon(40, 9, "gvfsd", "me"),
+            daemon(50, 13, "dbus-broker", "me"),
+            daemon(51, 14, "dbus-broker-lau", "me"),
+        ];
+        let all: Vec<&ProcessEntry> = processes.iter().collect();
+        let rows = build_grouped_rows(&all, 0, true, &HashSet::new(), &[false; 4]);
+        let mut names: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| match row {
+                DisplayRow::Process(row) => Some(row.name.as_str()),
+                DisplayRow::GroupHeader(..) => None,
+            })
+            .collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "akonadi [3]",
+                "bash",
+                "bash",
+                "dbus-broker [2]",
+                "gvfsd",
+                "inotifywait",
+                "inotifywait [2]",
+            ]
+        );
     }
 
     fn members_under(rows: &[DisplayRow], nth_header: usize) -> Option<usize> {
@@ -5421,7 +5590,8 @@ mod tests {
         }
         // A value drag is translated past the optional columns, and a drop
         // onto them is refused.
-        assert!(state.move_column(FIXED_COLS + 2 + GPU_VALUE, FIXED_COLS + 2));
+        let gpu_slot = state.display_col(FIXED_COLS + GPU_VALUE);
+        assert!(state.move_column(gpu_slot, FIXED_COLS + 2));
         assert_eq!(state.value_order[0], GPU_VALUE);
         assert!(!state.move_column(FIXED_COLS + 2, FIXED_COLS));
         // Hiding the sorted optional column falls back to Name.
@@ -5570,7 +5740,7 @@ mod tests {
         assert!(!state.move_column(0, FIXED_COLS + 1), "Name is pinned");
         assert!(!state.move_column(1, FIXED_COLS + 2), "Status is pinned");
         assert!(!state.move_column(FIXED_COLS, 0), "no value before Name");
-        assert_eq!(state.value_order, (0..VALUE_COLS).collect::<Vec<_>>());
+        assert_eq!(state.value_order, value_columns::default_order());
     }
 
     #[test]

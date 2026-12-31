@@ -1445,9 +1445,12 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                         // One lookup per distinct image per frame, not per row
                         // (see `TmTable::row_icon`).
                         let icon_path = proc.exe_path.as_deref().map(|p| p.to_string_lossy());
-                        let icon_key = icon_path
-                            .as_deref()
-                            .and_then(crate::icon_cache::usable_icon_path);
+                        // A script is known by its name, not by its interpreter.
+                        let icon_key = proc.hosted_program().or_else(|| {
+                            icon_path
+                                .as_deref()
+                                .and_then(crate::icon_cache::usable_icon_path)
+                        });
                         let tex =
                             table.row_icon(ui.ctx(), &app.shared.icons, &app.actions, icon_key);
                         table.icon_cell(ui, indented_cell, tex.as_ref());

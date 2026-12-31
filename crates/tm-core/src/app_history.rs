@@ -82,13 +82,20 @@ pub struct AppUsage {
     pub network_available: bool,
 }
 
-/// Stable app identity: package-style id or normalized executable path;
-/// lowercase filename only as last resort. Display name is stored separately.
+/// Separates an interpreter's path from the program it runs in an entry key.
+pub const HOSTED: char = '\u{1f}';
+
+/// Stable app identity: package-style id or normalized executable path (for an
+/// interpreter, plus the program it runs); lowercase filename only as last
+/// resort. Display name is stored separately.
 fn entry_key(p: &crate::model::ProcessEntry) -> String {
     if let Some(path) = &p.exe_path {
         let norm = path.to_string_lossy().to_ascii_lowercase();
         if !norm.is_empty() {
-            return norm;
+            return match p.hosted_program() {
+                Some(name) => format!("{norm}{HOSTED}{}", name.to_ascii_lowercase()),
+                None => norm,
+            };
         }
     }
     p.name.to_ascii_lowercase()
@@ -396,7 +403,11 @@ impl AppHistoryDb {
                 // For files from older versions lacking `icon_paths`, any key
                 // that is already an absolute path can serve as its icon path.
                 for key in dbf.entries.keys() {
-                    if std::path::Path::new(key).is_absolute() {
+                    if let Some((_, program)) = key.split_once(HOSTED) {
+                        dbf.icon_paths
+                            .entry(key.clone())
+                            .or_insert_with(|| program.to_string());
+                    } else if std::path::Path::new(key).is_absolute() {
                         dbf.icon_paths
                             .entry(key.clone())
                             .or_insert_with(|| key.clone());
@@ -406,6 +417,19 @@ impl AppHistoryDb {
                 // the page ask the shell for an empty name, which answered with
                 // the current directory's folder icon.
                 dbf.icon_paths.retain(|_, path| !path.trim().is_empty());
+                // An entry for a bare interpreter is what older builds summed
+                // up for all its scripts, under whichever was seen first. The
+                // time stays; only the name stops claiming it is one of them.
+                if !cfg!(target_os = "windows") {
+                    for key in dbf.entries.keys() {
+                        if !key.contains(HOSTED)
+                            && crate::model::is_interpreter(key)
+                            && let Some(base) = key.rsplit('/').next()
+                        {
+                            dbf.names.insert(key.clone(), base.to_string());
+                        }
+                    }
+                }
                 self.since_epoch_s = dbf.since_epoch_s;
                 if self.state.observing {
                     // A slow load may have allowed new observations. Those
@@ -681,7 +705,12 @@ impl AppHistoryDb {
             self.names
                 .entry(key.clone())
                 .or_insert_with(|| p.shown_name().to_string());
-            if let Some(exe) = &p.exe_path {
+            if let Some(program) = p.hosted_program() {
+                // The icon theme knows the program, not its interpreter.
+                self.icon_paths
+                    .entry(key.clone())
+                    .or_insert_with(|| program.to_string());
+            } else if let Some(exe) = &p.exe_path {
                 let path = exe.to_string_lossy();
                 // A blank "path" is no path. Stored as-is it reached the shell
                 // as an empty name, which answers with the current directory's
@@ -739,6 +768,43 @@ mod tests {
             processes: vec![p],
             ..Default::default()
         }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn scripts_sharing_an_interpreter_are_counted_apart() {
+        let script = |pid, name: &str, cpu| {
+            let mut snap = snap_with(pid, name, ProcCategory::App, cpu, 0);
+            snap.processes[0].exe_path = Some("/usr/bin/python3.14".into());
+            snap.processes.remove(0)
+        };
+        let mut db = AppHistoryDb::in_memory();
+        for cpu in [1.0, 3.0] {
+            let snap = Snapshot {
+                processes: vec![script(1, "alpha", cpu), script(2, "beta", cpu * 10.0)],
+                ..Default::default()
+            };
+            db.observe(&snap, 1.0);
+        }
+        let key = format!("/usr/bin/python3.14{HOSTED}alpha");
+        assert!((db.entries()[&key].cpu_seconds - 2.0).abs() < 1e-6);
+        assert_eq!(db.display_name(&key), Some("alpha"));
+        assert_eq!(db.icon_path(&key), Some("alpha"), "not the interpreter's");
+        assert_eq!(db.entries().len(), 2);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn an_old_sum_of_all_scripts_is_named_after_the_interpreter() {
+        let mut db = AppHistoryDb::in_memory();
+        db.apply_loaded_file(
+            r#"{"since_epoch_s":1,"entries":{"/usr/bin/python3.14":
+            {"cpu_seconds":5.0,"network_bytes":0}},
+            "names":{"/usr/bin/python3.14":"some-script"}}"#,
+            std::path::Path::new("unused"),
+        );
+        assert_eq!(db.display_name("/usr/bin/python3.14"), Some("python3.14"));
+        assert!((db.entries()["/usr/bin/python3.14"].cpu_seconds - 5.0).abs() < 1e-6);
     }
 
     #[test]

@@ -316,6 +316,14 @@ impl IconCache {
         }
     }
 
+    /// Whether the platform is known to have no icon for this image itself, so
+    /// a caller may draw a stand-in of its own. False while the answer is
+    /// still being looked up.
+    pub fn lacks_own_icon(&self, path: Option<&str>) -> bool {
+        path.and_then(icon_lookup_key)
+            .is_none_or(|path| sync::lock(&self.inner).failed.contains_key(path))
+    }
+
     /// The platform's default application icon, if it has one.
     fn default_app_icon(
         &self,

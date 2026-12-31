@@ -130,12 +130,21 @@ pub fn format_pct_hdr(pct: f32) -> String {
     format!("{} %", num_fixed(pct.round() as f64, 0))
 }
 
-/// Bytes as locale-formatted MB (process memory column): "2.918,9 MB".
-pub fn format_mb(bytes: u64) -> String {
+/// A process's memory: whole MB below 1024 MB ("412 MB"), GB with two places
+/// from there on ("3.92 GB"), so a column can be compared at a glance. Memory
+/// that is there but rounds to nothing says "<1 MB", never zero.
+pub fn format_memory_cell(bytes: u64) -> String {
     if bytes == 0 {
         return "0 MB".into();
     }
-    format!("{} MB", num_fixed(bytes as f64 / (1024.0 * 1024.0), 1))
+    let mb = bytes as f64 / (1024.0 * 1024.0);
+    if mb < 0.5 {
+        "<1 MB".into()
+    } else if mb.round() < 1024.0 {
+        format!("{} MB", num_fixed(mb.round(), 0))
+    } else {
+        format!("{} GB", num_fixed(mb / 1024.0, 2))
+    }
 }
 
 /// Bytes with adaptive units, locale-formatted: "11,9 GB" / "11.9 GB".
@@ -407,8 +416,13 @@ mod tests {
         assert_eq!(fixed_with(1234.0, 0, de), "1.234");
         assert_eq!(fixed_with(999.0, 0, de), "999");
         assert_eq!(fixed_with(2918.9375, 1, de), "2.918,9");
-        // format_mb follows the process locale (en-US default in tests).
-        assert_eq!(format_mb(3_060_688_486), "2,918.9 MB");
+        // Cell formats follow the process locale (en-US default in tests).
+        assert_eq!(format_memory_cell(0), "0 MB");
+        assert_eq!(format_memory_cell(300 * 1024), "<1 MB");
+        assert_eq!(format_memory_cell(432_431_000), "412 MB");
+        assert_eq!(format_memory_cell(1023 * 1024 * 1024), "1,023 MB");
+        assert_eq!(format_memory_cell(1024 * 1024 * 1024 - 1), "1.00 GB");
+        assert_eq!(format_memory_cell(4_212_000_000), "3.92 GB");
     }
 
     #[test]

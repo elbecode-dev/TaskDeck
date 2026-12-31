@@ -875,6 +875,18 @@ pub struct PackageLogo {
     pub light: String,
 }
 
+/// Whether `exe` only runs other programs (scripts, byte code), also under a
+/// versioned name such as `python3.14`.
+pub fn is_interpreter(exe: &str) -> bool {
+    const NAMES: [&str; 15] = [
+        "python", "pypy", "node", "nodejs", "java", "perl", "ruby", "lua", "sh", "bash", "dash",
+        "zsh", "fish", "electron", "wine",
+    ];
+    let base = exe.rsplit('/').next().unwrap_or(exe).to_ascii_lowercase();
+    let stem = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    NAMES.contains(&stem) || matches!(base.as_str(), "wine-preloader" | "wine64-preloader")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessEntry {
     pub pid: u32,
@@ -1180,6 +1192,18 @@ impl ProcessEntry {
         }
     }
 
+    /// The program an interpreter is running, when the executable is only
+    /// that interpreter: every Python script is the same file, so the process
+    /// name is what tells the applications apart. Not on Windows, where those
+    /// processes all carry the interpreter's name.
+    pub fn hosted_program(&self) -> Option<&str> {
+        if cfg!(target_os = "windows") {
+            return None;
+        }
+        let exe = self.exe_path.as_ref()?.to_str()?;
+        is_interpreter(exe).then(|| self.shown_name())
+    }
+
     /// Name shown in tables.
     pub fn shown_name(&self) -> &str {
         if self.display.is_empty() {
@@ -1404,6 +1428,25 @@ pub struct UserSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interpreters_are_known_under_versioned_names() {
+        for exe in [
+            "/usr/bin/python3.14",
+            "/usr/lib/electron39/electron",
+            "bash",
+            "/usr/bin/wine64-preloader",
+        ] {
+            assert!(is_interpreter(exe), "{exe}");
+        }
+        for exe in [
+            "/usr/bin/shotwell",
+            "/usr/bin/node_exporter",
+            "/opt/x/brave",
+        ] {
+            assert!(!is_interpreter(exe), "{exe}");
+        }
+    }
 
     #[test]
     fn desktop_role_marker_is_serialized_and_defaults_for_legacy_snapshots() {

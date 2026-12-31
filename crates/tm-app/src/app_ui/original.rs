@@ -91,22 +91,26 @@ pub fn top_search_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Pale
     // jump when switching tabs.
     let searchable = app.tab != crate::app::Tab::Performance;
     let integrated = tm_platform::is_integrated_titlebar_active();
-    let bar_h = if integrated { TITLEBAR_H } else { 34.0 };
+    let own = crate::chrome::OWN_TITLEBAR && !integrated;
+    let bar_h = if integrated { TITLEBAR_H } else { 36.0 };
     let v_margin = if integrated { 0 } else { 6 };
 
     egui::Panel::top(egui::Id::unique("topsearch"))
         .resizable(false)
-        .frame(
-            egui::Frame::NONE
-                .fill(pal.window_bg)
-                .inner_margin(egui::Margin::symmetric(0, v_margin)),
-        )
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, v_margin)))
         .show(ui_root, |ui| {
             let (rect, _) =
                 ui.allocate_exact_size(egui::vec2(ui.available_width(), bar_h), Sense::hover());
 
             let btn_w = 46.0;
-            let controls_w = if integrated { btn_w * 3.0 } else { 0.0 };
+            let controls_w = if integrated {
+                btn_w * 3.0
+            } else if own {
+                crate::chrome::WINDOW_BUTTONS_W
+            } else {
+                0.0
+            };
             let title_reserve = if integrated { 150.0 } else { 0.0 };
             let max_box_room = (rect.width() - controls_w - title_reserve - 24.0).max(0.0);
             let box_w = if searchable {
@@ -115,7 +119,7 @@ pub fn top_search_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Pale
                 0.0
             };
             let box_h = 32.0;
-            let box_left = if integrated {
+            let box_left = if integrated || own {
                 // Center over the window, clamped between title and caption buttons.
                 let ideal = rect.left() + (rect.width() - box_w) * 0.5;
                 ideal
@@ -257,8 +261,14 @@ pub fn top_search_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Pale
                 // Non-integrated fallback (Linux/macOS): keep native drag regions.
                 let left_drag =
                     Rect::from_min_max(rect.min, Pos2::new(box_rect.left(), rect.bottom()));
-                let right_drag =
-                    Rect::from_min_max(Pos2::new(box_rect.right(), rect.top()), rect.max);
+                // Ends before the window buttons: a drag strip acts on the press
+                // even beneath another widget, and the window manager then
+                // keeps the pointer, so the click would never arrive.
+                let own_buttons = if own { controls_w } else { 0.0 };
+                let right_drag = Rect::from_min_max(
+                    Pos2::new(box_rect.right(), rect.top()),
+                    Pos2::new(rect.right() - own_buttons, rect.bottom()),
+                );
                 for (id, drag_rect) in
                     [("top-drag-left", left_drag), ("top-drag-right", right_drag)]
                 {
@@ -268,11 +278,25 @@ pub fn top_search_panel(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Pale
                 }
             }
 
+            if own {
+                crate::chrome::window_buttons(ui, rect);
+            }
+
+            if !integrated {
+                let left = rect.left() + f32::from(crate::chrome::GAP);
+                let right = if searchable {
+                    box_rect.left()
+                } else {
+                    rect.right() - controls_w
+                };
+                crate::chrome::breadcrumb(ui, app, pal, left, rect.center().y, right - left - 8.0);
+            }
+
             if !searchable {
                 return;
             }
 
-            ui.painter().rect_filled(box_rect, 16.0, pal.card_bg);
+            ui.painter().rect_filled(box_rect, 16.0, pal.glass);
             ui.painter().rect_stroke(
                 box_rect,
                 16.0,
@@ -468,6 +492,13 @@ fn titlebar_drag_region(ui: &egui::Ui, id: egui::Id, rect: Rect) {
         )
     });
     if !pressed || !resp.contains_pointer() {
+        return;
+    }
+    // The rim of the window resizes it instead.
+    let screen = ui.ctx().content_rect();
+    if crate::chrome::OWN_TITLEBAR
+        && pos.is_some_and(|p| crate::chrome::resize_direction(p, screen).is_some())
+    {
         return;
     }
 
@@ -745,18 +776,19 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
     };
     egui::Panel::left(egui::Id::unique("nav"))
         .resizable(false)
+        .show_separator_line(false)
         .min_size(w)
         .max_size(w)
-        .frame(
-            egui::Frame::NONE
-                .fill(pal.sidebar_bg)
-                .inner_margin(egui::Margin {
-                    left: 8,
-                    right: 8,
-                    top: 4,
-                    bottom: 8,
-                }),
-        )
+        .frame(crate::chrome::panel_frame(
+            pal,
+            egui::Margin {
+                left: crate::chrome::GAP,
+                right: crate::chrome::GAP,
+                top: 0,
+                bottom: crate::chrome::GAP,
+            },
+            egui::Margin::same(8),
+        ))
         .show(ui_root, |ui| {
             if let Some(focused) = crate::app::Tab::ALL.iter().copied().find(|tab| {
                 ui.ctx().memory(|memory| {
@@ -942,7 +974,12 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
                 }
             }
 
-            ui.add_space(ui.available_height() - 36.0);
+            let room = ui.available_height() - 36.0;
+            let used = ui.cursor().top();
+            if !collapsed {
+                crate::chrome::device_meters(ui, app, pal, room);
+            }
+            ui.add_space((room - (ui.cursor().top() - used)).max(0.0));
             let resp = nav_item(
                 ui,
                 pal,
@@ -1019,34 +1056,27 @@ fn nav_item(
         node.set_selected(selected);
     });
     let painter = ui.painter();
+    let tint = crate::app::Tab::ALL
+        .iter()
+        .find(|tab| tab.icon() == icon)
+        .map_or(pal.text_dim, |tab| {
+            crate::chrome::tab_color(*tab, ui.visuals().dark_mode)
+        });
     if selected {
-        painter.rect_filled(
-            rect,
-            4.0,
-            Color32::from_white_alpha(if pal.sidebar_bg == theme::LIGHT.sidebar_bg {
-                255 - 30
-            } else {
-                26
-            }),
-        );
-        let bar = Rect::from_min_size(
-            Pos2::new(rect.left(), rect.center().y - 9.0),
-            egui::vec2(3.0, 18.0),
-        );
-        painter.rect_filled(bar, 2.0, pal.accent);
+        crate::chrome::selection_pill(painter, rect, 10.0, pal);
     } else if resp.hovered() {
-        painter.rect_filled(rect, 4.0, Color32::from_white_alpha(10));
+        painter.rect_filled(rect, 10.0, pal.text.gamma_multiply(0.07));
     }
 
     if collapsed {
         let icon_rect = Rect::from_center_size(rect.center(), egui::vec2(20.0, 20.0));
-        icons::draw_at(ui, icon_rect, icon, pal.text);
+        icons::draw_at(ui, icon_rect, icon, tint);
     } else {
         let icon_rect = Rect::from_center_size(
             Pos2::new(rect.left() + 22.0, rect.center().y),
             egui::vec2(20.0, 20.0),
         );
-        icons::draw_at(ui, icon_rect, icon, pal.text);
+        icons::draw_at(ui, icon_rect, icon, tint);
         painter.text(
             Pos2::new(rect.left() + 42.0, rect.center().y),
             Align2::LEFT_CENTER,
@@ -1068,7 +1098,7 @@ fn nav_item(
                 },
             );
         });
-        focus_ring(ui, rect, 4.0, pal);
+        focus_ring(ui, rect, 10.0, pal);
         let drop_to_content = ui.input(|i| {
             i.key_pressed(egui::Key::ArrowRight)
                 && !i.modifiers.shift

@@ -540,10 +540,9 @@ platform boundary (`tm-core` ← `tm-platform` ← `tm-app` / `tm-service`), and
   pointer into the output buffer on this build (PH's record-relative
   convention decoded 0/285 names); `parse_image_name` tries all
   conventions, validated, and the live test pins it.
-- `crates/tm-app/src/widgets/tablekit.rs` — the blue value band is OPAQUE and
-  is painted after the row fill, so `row()` records its selection/hover color
-  in `row_overlay` and `heat_cells` re-applies it; dropping that makes hover
-  stop dead at the first value column. `HeatCell::text` is a `Cow`, so a page
+- `crates/tm-app/src/widgets/tablekit.rs` — the value cell tints are painted
+  after the row fill and must stay translucent, or the selection/hover fill
+  stops dead at the first value column. `HeatCell::text` is a `Cow`, so a page
   whose model already formatted the cell passes the borrowed `&str` and a
   repaint allocates nothing. `row_icon` answers a row's icon from a per-frame
   memo keyed by the row's image path (a linear VECTOR, not a map: a table shows

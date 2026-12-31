@@ -9,17 +9,30 @@
 - **Performance page:** The main graph grows with the window, and the resource cards are wider.
 - **Less processor time:** Linux sampling takes about a third less time, because private memory is re-read less often and follows the resident size in between.
 - **Linux, KDE Plasma:** TRusty Task Man uses the font chosen in Plasma's system settings.
+- **Calmer tables:** Value columns are no longer solid color blocks; each value has a soft tint that grows with it, and zero is dimmed and untinted.
+- **Process list layout:** Status is a narrow column of icons with tooltips, the Name column takes up the free room and gives it back in narrower windows, and column headers are no longer cut off. Digits keep their place while values change.
+- **Memory values:** Whole megabytes below 1 GB, gigabytes with two decimals from there on.
+- **Grouped background processes (Linux):** Programs started several times, and services such as Akonadi, GVFS, D-Bus Broker and the desktop portals, share one expandable row with a count. Ending that task ends all of them.
+- **Quiet icons:** Background and system processes without an icon of their own show a plain cog or terminal symbol.
+- **Tooltips:** They open after a short pause, below the pointer, with more padding and a soft shadow.
 
 ### Changed
 
+- **New look:** Rounded glass panels, colored page icons and a "host › page" line beside the search field. The dark theme follows DriveDeck: a deep blue-gray ground with soft violet, cyan and plum lights, thin white glass, and violet-to-cyan bars and selections. The light theme uses a pale blue gradient.
+- **Own title bar (Linux):** The window has no system title bar any more. The top bar moves the window, a double click maximizes it, three buttons minimize, maximize and close, and the window edges resize it.
+- **Devices in the sidebar:** Live meters for processor, memory, drives, network and graphics; a click opens that resource under Performance. The network adapter is named by its kind, with the interface name in the tooltip.
+- **Disk columns:** Renamed to "Disk (I/O)" and "Disk time", which by default now sits after GPU.
+- **Inspector:** In windows from 1420 points wide, a right-hand column shows the selected process (with an End task button) or the system, and the top CPU consumers.
 - **Drivers page removed:** It had nothing to show on Linux.
 
 ### Fixed
 
+- **App history, scripts (Linux):** Programs that run through Python, Node, Java, a shell and the like are counted and shown one by one instead of being summed up under whichever was seen first. What older versions summed up is now named after the interpreter.
+- **Program icons (Linux):** More processes find their application's icon, including helper programs and scripts.
+- **App history:** Two programs with the same name show their folder, and the space around the clear button is even.
 - **Startup apps:** Entries the running desktop never starts (`OnlyShowIn` / `NotShowIn`) are no longer listed as enabled.
 - **Small windows:** Processes keeps CPU and Memory visible, the Performance cards make room for the graph, and the device name no longer overlaps the page title.
 - **Shortcut help:** The arrow keys show as arrows instead of empty boxes.
-- **Column headers:** A label that does not fit ends in "…" and shows in full on hover.
 - **Wording:** "Unknown" virtualization shows as "—", and App history no longer mentions Windows.
 - **Light theme:** Accent and warning colors have more contrast.
 - **Reduced motion:** Graphs no longer glide when Plasma's animations are switched off.

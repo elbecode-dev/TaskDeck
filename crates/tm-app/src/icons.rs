@@ -41,6 +41,10 @@ pub enum Icon {
     /// Indent/branch mark: the Details Name column is in its process-tree
     /// state (neither ascending nor descending).
     Hierarchy,
+    /// Stand-in for a background program without an icon of its own.
+    Cog,
+    /// The same for a shell or a script.
+    Terminal,
 }
 
 /// Draw an icon centered in `rect`, stroked with `color`.
@@ -340,6 +344,27 @@ pub fn draw(ui: &egui::Ui, icon: Icon, rect: Rect, color: Color32) {
                 let a2 = c + dir * 8.5 * s / 10.0;
                 painter.line_segment([a1, a2], stroke);
             }
+        }
+        Icon::Cog => {
+            painter.circle_stroke(c, 0.52 * s, stroke);
+            painter.circle_stroke(c, 0.18 * s, stroke);
+            let tooth = Stroke::new(stroke.width * 1.9, color);
+            for i in 0..8 {
+                let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                let dir = egui::vec2(cos, sin) * s;
+                painter.line_segment([c + dir * 0.58, c + dir * 0.82], tooth);
+            }
+        }
+        Icon::Terminal => {
+            painter.rect_stroke(
+                Rect::from_min_max(p(-8.5, -7.0), p(8.5, 7.0)),
+                2.0,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            line(p(-5.0, -3.0), p(-2.0, 0.0));
+            line(p(-2.0, 0.0), p(-5.0, 3.0));
+            line(p(0.5, 3.0), p(5.0, 3.0));
         }
         Icon::Hierarchy => {
             // One root branching to two children: a vertical spine with two

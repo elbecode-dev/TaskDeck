@@ -21,6 +21,7 @@ mod action_executor;
 mod alloc_count;
 mod app;
 mod app_ui;
+mod chrome;
 mod dialogs;
 #[cfg(all(test, windows))]
 mod dwrite_reference;
@@ -547,6 +548,8 @@ fn run_gui(mock: bool, args: &[String]) {
             // first painted frame may show it, and the present gate keeps it
             // cloaked until that frame is really behind it.
             .with_visible(false)
+            // Linux: the app draws its own title bar (`chrome`).
+            .with_decorations(!chrome::OWN_TITLEBAR)
             .with_icon(icon_data());
         if let Some(pos) = window_position {
             viewport = viewport.with_position(pos);

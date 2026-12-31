@@ -465,17 +465,19 @@ fn card_ui(
     // with the card it sits on.
     let raised = selected || resp.hovered();
     if selected {
-        let focused = ui.memory(|m| m.has_focus(list_id));
-        let stroke_color = if focused { pal.accent } else { pal.text_dim };
-        ui.painter().rect_filled(rect, 3.0, pal.card_bg);
-        ui.painter().rect_stroke(
-            rect,
-            3.0,
-            egui::Stroke::new(1.2, stroke_color),
-            egui::StrokeKind::Inside,
-        );
+        // Tinted with the accent; the full-strength rim marks keyboard focus.
+        crate::chrome::selection_pill(ui.painter(), rect, 10.0, pal);
+        if ui.memory(|m| m.has_focus(list_id)) {
+            ui.painter().rect_stroke(
+                rect,
+                10.0,
+                egui::Stroke::new(1.2, pal.accent),
+                egui::StrokeKind::Inside,
+            );
+        }
     } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 3.0, pal.card_bg);
+        ui.painter()
+            .rect_filled(rect, 10.0, pal.text.gamma_multiply(0.07));
     }
     if resp.clicked() {
         ui.ctx()

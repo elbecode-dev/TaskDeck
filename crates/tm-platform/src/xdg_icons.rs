@@ -770,6 +770,20 @@ impl IconResolver {
         if let Some(icon) = self.desktop_index.get(&base.to_ascii_lowercase()) {
             return Some(icon.clone());
         }
+        // Helpers live in their application's folder and are not listed
+        // anywhere themselves (`/opt/<app>/helper`, `share/steam/...`).
+        if let Some(icon) = install_dir(exe_path).and_then(|dir| self.desktop_index.get(&dir)) {
+            return Some(icon.clone());
+        }
+        // A session-specific build shows the program's icon (`kwin_wayland`).
+        if let Some(plain) = base
+            .strip_suffix("_wayland")
+            .or_else(|| base.strip_suffix("_x11"))
+            && self.find_icon_file(&base).is_none()
+            && self.find_icon_file(plain).is_some()
+        {
+            return Some(plain.to_string());
+        }
         // No desktop entry: the icon theme spec's fallback is the executable
         // basename as a themed icon name (hicolor ships one for most apps).
         // That name keeps its original case — a theme file is `MyApp.png`, not
@@ -1218,6 +1232,16 @@ fn scan_desktop_applications(data_dirs: &[PathBuf], mut visit: impl FnMut(&str, 
     }
 }
 
+/// The application folder a program is installed in, lowercase: the first one
+/// below `lib`, `opt` or `share`, when the program is not that entry itself.
+fn install_dir(exe_path: &str) -> Option<String> {
+    let mut parts = exe_path.split('/');
+    parts.find(|part| matches!(*part, "lib" | "lib64" | "libexec" | "opt" | "share"))?;
+    let dir = parts.next()?;
+    parts.next()?;
+    Some(dir.to_ascii_lowercase())
+}
+
 /// Index `.desktop` `Icon=` by exe basename. Matching rules: the desktop file's
 /// own id, plus every executable name its entry declares
 /// ([`DesktopEntry::executable_names`]). Higher-precedence data dirs are
@@ -1249,6 +1273,8 @@ impl DesktopIndexes {
     fn build(data_dirs: &[PathBuf]) -> Self {
         let mut out = Self::default();
         let mut best_names: HashMap<String, (String, bool)> = HashMap::new();
+        // `com.example.App` is also what a program called `app` belongs to.
+        let mut aliases: Vec<(String, String)> = Vec::new();
         scan_desktop_applications(data_dirs, |file_name, entry| {
             let exe_names = entry.executable_names();
             if let Some(icon) = entry.icon.as_deref() {
@@ -1261,6 +1287,16 @@ impl DesktopIndexes {
                 }
             }
             let visible = entry.is_visible_gui_app();
+            if let Some(icon) = entry.icon.as_deref()
+                && visible
+            {
+                let stem = file_name.trim_end_matches(".desktop");
+                if let Some((domain, last)) = stem.rsplit_once('.')
+                    && domain.contains('.')
+                {
+                    aliases.push((last.to_ascii_lowercase(), icon.to_string()));
+                }
+            }
             if visible {
                 for exe_base in &exe_names {
                     out.gui_ids
@@ -1288,6 +1324,10 @@ impl DesktopIndexes {
                 }
             }
         });
+        // Only where nothing declares that name itself.
+        for (name, icon) in aliases {
+            out.icons.entry(name).or_insert(icon);
+        }
         out.names = best_names.into_iter().map(|(k, (v, _))| (k, v)).collect();
         out
     }
@@ -2258,6 +2298,33 @@ mod tests {
     }
 
     const HICOLOR_INDEX: &str = "[Icon Theme]\nName=Hicolor\nDirectories=48x48/apps,32x32/apps\n\n[48x48/apps]\nSize=48\nContext=Applications\nType=Threshold\n\n[32x32/apps]\nSize=32\nContext=Applications\nType=Threshold\n";
+
+    #[test]
+    fn helpers_and_renamed_programs_get_their_applications_icon() {
+        let sb = Sandbox::new("app-folder");
+        // Declared under a reverse-DNS id and another command name.
+        write_desktop(
+            &sb.root.join("share/applications/com.example.Chat.desktop"),
+            "[Desktop Entry]\nType=Application\nName=Chat\nExec=chat-desktop\nIcon=chat-desktop\n",
+        );
+        let r = IconResolver::new(sb.lookup());
+        for exe in [
+            "/usr/lib/chat-desktop/chat",
+            "/usr/lib/chat-desktop/resources/bridge",
+            "/home/u/.local/share/chat-desktop/bin/helper",
+        ] {
+            assert_eq!(
+                r.icon_name_for(exe).as_deref(),
+                Some("chat-desktop"),
+                "{exe}"
+            );
+        }
+        // A program that merely lies in `bin` belongs to no application.
+        assert_eq!(
+            r.icon_name_for("/usr/bin/bridge").as_deref(),
+            Some("bridge")
+        );
+    }
 
     #[test]
     fn desktop_exec_match_resolves_theme_icon() {

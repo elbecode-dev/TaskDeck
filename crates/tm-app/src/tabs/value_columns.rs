@@ -28,6 +28,8 @@ pub const CPU: usize = 0;
 /// the process' total resident memory where Linux had to fall back to RSS
 /// (see [`mem_is_rss`]).
 pub const MEM: usize = 1;
+/// Index of the Disk I/O column inside `values`.
+pub const DISK: usize = 2;
 /// Index of the Network column inside `values` — one of the columns whose value
 /// can be genuinely unknown per row.
 pub const NET: usize = 3;
@@ -54,7 +56,7 @@ pub const VALUE_COLUMNS: [ValueColumn; VALUE_COLS] = [
         id: "cpu",
         label: || i18n::tr(K::ColCpu),
         tooltip: None,
-        width: 110.0,
+        width: 86.0,
     },
     ValueColumn {
         id: "mem",
@@ -71,13 +73,13 @@ pub const VALUE_COLUMNS: [ValueColumn; VALUE_COLS] = [
                 i18n::tr(K::TipProcessesMemoryRss)
             }
         }),
-        width: 110.0,
+        width: 134.0,
     },
     ValueColumn {
         id: "disk",
         label: || i18n::tr(K::ColDisk),
         tooltip: None,
-        width: 110.0,
+        width: 144.0,
     },
     // Windows supplies this lazily from the per-process ETW source. Missing
     // telemetry still renders as an honest "—", never fake zero.
@@ -95,7 +97,7 @@ pub const VALUE_COLUMNS: [ValueColumn; VALUE_COLS] = [
         id: "diskact",
         label: || i18n::tr(K::ColDiskActivity),
         tooltip: None,
-        width: 150.0,
+        width: 132.0,
     },
     // Busiest-engine utilization, from the same on-demand PDH group the
     // Performance page uses.
@@ -103,7 +105,7 @@ pub const VALUE_COLUMNS: [ValueColumn; VALUE_COLS] = [
         id: "gpu",
         label: || i18n::tr(K::ColGpu),
         tooltip: None,
-        width: 110.0,
+        width: 86.0,
     },
 ];
 
@@ -148,15 +150,18 @@ pub fn columns(fixed: Vec<TmColumn>, order: &[usize]) -> Vec<TmColumn> {
     cols
 }
 
-/// Untouched display order.
+/// Untouched display order: disk active time goes last, so the two disk
+/// columns, one a byte rate and one a percentage, never sit side by side.
+const DEFAULT_ORDER: [usize; VALUE_COLS] = [CPU, MEM, DISK, NET, GPU, DISK_ACT];
+
 pub fn default_order() -> Vec<usize> {
-    (0..VALUE_COLS).collect()
+    DEFAULT_ORDER.to_vec()
 }
 
 /// The built-in order as stable ids — what a persisted order is compared
 /// against, so a default layout leaves nothing in the settings file.
 pub fn default_ids() -> Vec<String> {
-    VALUE_COLUMNS.iter().map(|c| c.id.to_string()).collect()
+    saved_ids(&DEFAULT_ORDER)
 }
 
 /// Display slot -> logical column.
@@ -215,7 +220,7 @@ pub fn apply_saved(order: &mut Vec<usize>, ids: &[String]) {
             next.push(li);
         }
     }
-    for li in 0..VALUE_COLS {
+    for li in DEFAULT_ORDER {
         if !next.contains(&li) {
             next.push(li);
         }
@@ -236,12 +241,23 @@ pub fn value_text(li: usize, value: f64, known: bool) -> std::borrow::Cow<'stati
     match li {
         _ if !known => Cow::Borrowed("\u{2014}"),
         CPU => Cow::Owned(format::format_pct_cell(value.min(100.0) as f32)),
-        MEM => Cow::Owned(format::format_mb(value as u64)),
-        2 => Cow::Owned(format::format_rate_mb(value)),
+        MEM => Cow::Owned(format::format_memory_cell(value as u64)),
+        DISK => Cow::Owned(format::format_rate_mb(value)),
         NET => Cow::Owned(format::format_process_net_rate(value)),
         DISK_ACT | GPU => Cow::Owned(format::format_pct_cell(value.min(100.0) as f32)),
         _ => Cow::Borrowed("\u{2014}"),
     }
+}
+
+/// Whether a cell has nothing to draw the eye to: unmeasured, or a value its
+/// column prints as zero. Such cells are painted dimmed.
+pub fn is_quiet(li: usize, value: f64, known: bool) -> bool {
+    !known
+        || match li {
+            // Below this a percentage cell reads "0 %".
+            CPU | DISK_ACT | GPU => value < 0.05,
+            _ => value <= 0.0,
+        }
 }
 
 /// Whether the Memory number behind `p` is the RSS fallback rather than the
@@ -274,6 +290,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_two_disk_columns_do_not_touch_and_zeros_are_quiet() {
+        let order = default_order();
+        let at = |li| order.iter().position(|&l| l == li).unwrap();
+        assert!(at(DISK).abs_diff(at(DISK_ACT)) > 1);
+        assert!(is_quiet(CPU, 0.04, true));
+        assert!(!is_quiet(CPU, 0.05, true));
+        assert!(is_quiet(NET, 0.0, true));
+        assert!(!is_quiet(DISK, 1.0, true));
+        assert!(is_quiet(GPU, 50.0, false));
+    }
+
+    #[test]
     fn a_saved_order_survives_a_column_the_file_predates() {
         let mut order = default_order();
         // A file written before the GPU column existed.
@@ -285,7 +313,11 @@ mod tests {
         assert_eq!(order.len(), VALUE_COLS);
         let mut seen = order.clone();
         seen.sort_unstable();
-        assert_eq!(seen, default_order(), "every column must still be present");
+        assert_eq!(
+            seen,
+            (0..VALUE_COLS).collect::<Vec<_>>(),
+            "every column must still be present"
+        );
     }
 
     #[test]

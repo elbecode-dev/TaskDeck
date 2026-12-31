@@ -420,6 +420,7 @@ pub struct TaskManApp {
     /// the Processes page has. Held per table: the two pages show the same
     /// columns but the user arranges each for what they are looking at there.
     pub users_value_order: Vec<usize>,
+    pub inspector: crate::chrome::Inspector,
     pub app_history_sort: crate::widgets::tablekit::SortState,
     pub app_history_cache: crate::tabs::app_history::Cache,
     /// Selected process by EXACT identity (audit §7): the toolbar's End Task
@@ -1280,6 +1281,7 @@ impl TaskManApp {
             processes_state,
             perf_selected_key,
             perf_jump_to: None,
+            inspector: Default::default(),
             perf_cache: crate::tabs::performance::Cache::default(),
             details_state,
             startup_sort,
@@ -2653,12 +2655,36 @@ impl eframe::App for TaskManApp {
         });
 
         // ------------------------------------------------ top-level panels
+        crate::chrome::backdrop(&ctx, &pal);
         crate::app_ui::top_search_panel(self, ui, &pal);
         crate::app_ui::sidebar(self, ui, &pal);
+        if let Some(key) = crate::chrome::take_clicked_device(&ctx)
+            && !modal_open
+        {
+            self.tab = Tab::Performance;
+            self.perf_jump_to = Some(key.clone());
+            self.perf_selected_key = key.clone();
+            self.shared.settings.perf_selected_key = key;
+            self.save_settings();
+        }
+        crate::chrome::inspector_panel(self, ui, &pal);
 
         // ------------------------------------------------ main content
+        let gap = crate::chrome::GAP;
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(pal.window_bg))
+            .frame(
+                crate::chrome::panel_frame(
+                    &pal,
+                    egui::Margin {
+                        left: 0,
+                        right: gap,
+                        top: 0,
+                        bottom: gap,
+                    },
+                    egui::Margin::same(6),
+                )
+                .fill(pal.glass_content),
+            )
             .show(ui, |ui| {
                 match self.tab {
                     Tab::Processes => crate::tabs::processes::show(self, ui),
@@ -2741,6 +2767,8 @@ impl eframe::App for TaskManApp {
             }
         }
         crate::widgets::menu::restore_closed_menu_focus(&ctx, self.modal_open());
+
+        crate::chrome::resize_edges(&ctx);
 
         // Frame-rate diagnostics overlay (TASKMAN_FPS_PROBE=1).
         if self.fps_probe {

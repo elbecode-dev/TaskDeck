@@ -1445,7 +1445,7 @@ mod tests {
                             TILE,
                             values,
                             None,
-                            theme::DARK.cpu_graph,
+                            egui::Color32::RED,
                             label,
                             Some(axis),
                         );
@@ -1458,12 +1458,11 @@ mod tests {
         let buf = frame.paint(PW, PH);
         assert_eq!(frame.tiles.len(), 2, "two tiles are expected");
 
-        // The series colour, as [`the_charts_paint_their_series`] defines it: a
-        // pixel that is clearly blue-dominant. The chrome around it -- card
-        // fill, grid, border -- is neutral grey and cannot be mistaken for one.
+        // The series is drawn red: the chrome around it -- card fill, grid,
+        // border -- is blue and cannot be mistaken for it.
         let tinted = |px: u32| {
             let (r, _, b) = ((px >> 16) & 0xff, (px >> 8) & 0xff, px & 0xff);
-            b > 70 && b > r + 30
+            r > 70 && r > b + 10
         };
         let at_px = |x: u32, y: u32| buf[(y * PW + x) as usize];
 
@@ -1549,7 +1548,7 @@ mod tests {
                     &[chart::MultiSeries::new(
                         "CPU",
                         values.clone(),
-                        theme::DARK.cpu_graph,
+                        egui::Color32::RED,
                     )],
                     100.0,
                     Some(axis),
@@ -1562,27 +1561,27 @@ mod tests {
         let buf = frame.paint(PW, PH);
         let rect = frame.tiles[0];
 
-        // Expected single-layer fill blue channel over card_bg (43,43,43): ~103.
-        // A stacked double layer produces B ~= 146. Sample well inside the
+        // The series is drawn red over the blue card (43,60,108). A single fill
+        // layer has R ~= 103, a stacked double layer R ~= 146. Sample well inside the
         // bottom half (20..40% height, i.e. 100% under the 55% curve) and away
         // from horizontal/vertical gridlines.
         let sample_y = (rect.bottom() - 20.0) as u32;
-        let mut max_blue_in_fill = 0u32;
+        let mut max_red_in_fill = 0u32;
         for x in (rect.left() as u32 + 12)..(rect.right() as u32 - 4) {
             let px = buf[(sample_y * PW + x) as usize];
             let (r, g, b) = ((px >> 16) & 0xff, (px >> 8) & 0xff, px & 0xff);
-            // Ignore neutral grey gridlines/borders.
-            if b > r + 20 {
-                max_blue_in_fill = max_blue_in_fill.max(b);
+            // Ignore the blue card, gridlines and borders.
+            if r > b + 10 {
+                max_red_in_fill = max_red_in_fill.max(r);
                 assert!(
-                    b <= 115 && g <= 96,
+                    r <= 122,
                     "stacked translucent fill at x={x}: rgb=({r},{g},{b})"
                 );
             }
         }
         assert!(
-            max_blue_in_fill >= 90,
-            "expected single-layer fill pixels, got max blue={max_blue_in_fill}"
+            max_red_in_fill >= 90,
+            "expected single-layer fill pixels, got max red={max_red_in_fill}"
         );
     }
 }

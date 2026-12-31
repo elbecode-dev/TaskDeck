@@ -211,10 +211,11 @@ fn accumulate(a: &mut Agg, p: &tm_core::model::ProcessEntry) {
     });
     e.roll.add(p);
     if e.exe.is_none() {
-        e.exe = p
-            .exe_path
-            .as_ref()
-            .map(|x| x.to_string_lossy().into_owned());
+        e.exe = p.hosted_program().map(str::to_string).or_else(|| {
+            p.exe_path
+                .as_ref()
+                .map(|x| x.to_string_lossy().into_owned())
+        });
     }
 }
 
@@ -476,7 +477,11 @@ fn heat_row(
     let raw_heat = heat_max.intensity(roll);
     let cells: [HeatCell<'_>; VALUE_COLS] = std::array::from_fn(|slot| {
         let li = order[slot];
-        HeatCell::new(raw_heat[li], raw_texts[li].as_ref())
+        HeatCell::new(raw_heat[li], raw_texts[li].as_ref()).quiet(value_columns::is_quiet(
+            li,
+            roll.values[li],
+            roll.known[li],
+        ))
     });
     table.heat_cells(ui, pal, rect, FIXED_COLS, &cells);
 
@@ -1551,11 +1556,8 @@ mod tests {
         // Dragging GPU to the front changes where it is drawn, not what the
         // sort means.
         let mut order = value_columns::default_order();
-        assert!(value_columns::move_column(
-            &mut order,
-            FIXED_COLS + GPU,
-            FIXED_COLS
-        ));
+        let gpu_slot = value_columns::display_col(&order, FIXED_COLS + GPU);
+        assert!(value_columns::move_column(&mut order, gpu_slot, FIXED_COLS));
         let cols = columns(&order);
         assert_eq!(cols[FIXED_COLS].id, "gpu");
         assert_eq!(
