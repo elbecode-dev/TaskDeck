@@ -11,6 +11,7 @@
 ![Made with Rust and egui](https://img.shields.io/badge/Made_with-Rust_%2B_egui-cf5a22?style=flat-square)
 ![Version 1.2.0](https://img.shields.io/badge/Version-1.2.0-28a745?style=flat-square)
 [![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/elbecode)
+[![Website](https://img.shields.io/badge/Web-www.elbecode.dev-22b8cf?style=flat-square)](https://www.elbecode.dev)
 [![A fork of taskman](https://img.shields.io/badge/Fork_of-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
 
 [**Install**](#-install) · [**Look around**](#-a-little-house-tour) · [**What's new**](#-what-changed-compared-to-the-original) · [**Is it safe?**](#-a-task-manager-with-manners) · [**Questions**](#-frequently-asked)
