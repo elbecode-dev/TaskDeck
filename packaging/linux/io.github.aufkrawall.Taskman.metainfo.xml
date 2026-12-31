@@ -7,7 +7,7 @@
   <summary>Native task manager and system monitor</summary>
 
   <developer id="io.github.aufkrawall">
-    <name>aufkrawall</name>
+    <name>Christian (elbecode-dev), based on taskman by aufkrawall</name>
   </developer>
 
   <description>
@@ -35,9 +35,9 @@
   </description>
 
   <launchable type="desktop-id">io.github.aufkrawall.Taskman.desktop</launchable>
-  <url type="homepage">https://github.com/aufkrawall/taskman</url>
-  <url type="bugtracker">https://github.com/aufkrawall/taskman/issues</url>
-  <url type="vcs-browser">https://github.com/aufkrawall/taskman</url>
+  <url type="homepage">https://github.com/elbecode-dev/TaskDeck</url>
+  <url type="bugtracker">https://github.com/elbecode-dev/TaskDeck/issues</url>
+  <url type="vcs-browser">https://github.com/elbecode-dev/TaskDeck</url>
 
   <provides>
     <binary>taskman</binary>
@@ -51,6 +51,7 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.0.0" date="2026-12-31"/>
     <release version="0.1.34" date="2026-11-26">
       <description>
         <p>

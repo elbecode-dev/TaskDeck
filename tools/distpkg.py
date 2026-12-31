@@ -21,8 +21,8 @@ import struct
 import tarfile
 from pathlib import Path
 
-HOMEPAGE = "https://github.com/aufkrawall/taskman"
-MAINTAINER = "aufkrawall <aufkrawall@users.noreply.github.com>"
+HOMEPAGE = "https://github.com/elbecode-dev/TaskDeck"
+MAINTAINER = "Christian <christiangit@icloud.com>"
 SUMMARY = "Cross-platform task manager and system monitor"
 DESCRIPTION = (
     "TaskDeck is a task manager and system monitor. The package installs the GUI "

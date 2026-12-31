@@ -1430,6 +1430,15 @@ keys! {
     AboutHeading => ["Über", "About"],
     AboutVersion => ["Version {}", "Version {}"],
     AboutLicense => ["MIT-Lizenz", "MIT License"],
+    AboutForkOf => [
+        "Ein Fork von taskman {} von aufkrawall. Danke für das starke Fundament!",
+        "A fork of taskman {} by aufkrawall. Thank you for the great foundation!"
+    ],
+    AboutMadeBy => [
+        "Weiterentwickelt von Christian (elbecode-dev)",
+        "Continued by Christian (elbecode-dev)"
+    ],
+    AboutOriginal => ["Original", "Original"],
     AboutShowLicense => ["Lizenztext", "License text"],
     AboutComponents => [
         "Enthält angepasste Versionen von egui (MIT oder Apache 2.0) und winit (Apache 2.0).",

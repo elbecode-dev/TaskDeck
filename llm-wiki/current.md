@@ -2321,3 +2321,12 @@ The window itself is now treated as a thing that can fail, not as a given:
   the packaged one (`X-TaskDeck-Launcher=copy`), rebuilt at start and removed
   on reset. An entry that already existed is edited (`=edited`) and restored.
 - The tray icon reads the name at registration and follows after a restart.
+
+## TaskDeck fork (1.0.0)
+
+- TaskDeck lives at `elbecode-dev/TaskDeck`, a fork of `aufkrawall/taskman`
+  that started from 0.1.49 and counts its own versions from 1.0.0. The app ID,
+  package, command and folders keep their upstream names.
+- `README.md` / `README.de.md` use `docs/art/` and `docs/images/{en,de}/`. The
+  images come from a sandbox with its own hostname, a `demo` user and stand-in
+  `_NET_CLIENT_LIST`; never publish captures of a real desktop.

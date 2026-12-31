@@ -2,8 +2,15 @@
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-31
+
+The first release of TaskDeck, a fork of
+[taskman](https://github.com/aufkrawall/taskman) 0.1.49 by aufkrawall. All
+entries below are relative to that release.
+
 ### New
 
+- **About:** The settings name TaskDeck's author and contact address and credit the original project, with links to both.
 - **Your own name for the program:** The pencil beside the name in the sidebar, a right click on the name or the title bar, and a field in the settings rename TaskDeck, up to 40 characters. The name shows in the sidebar, the window title and, on Linux, the start menu entry; an empty name restores TaskDeck. The tray icon follows after a restart.
 - **Enable and disable services (Linux):** Toolbar buttons and the context menu of the Services page switch whether a service starts with the system. Polkit asks for the password, and disabling asks for confirmation first.
 - **Service log (Linux):** In windows from 1420 points wide, selecting a service shows its newest 30 journal lines in the right-hand column.

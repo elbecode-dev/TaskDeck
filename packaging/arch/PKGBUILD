@@ -1,4 +1,5 @@
-# Maintainer: aufkrawall
+# Maintainer: Christian <christiangit@icloud.com>
+# Original author of taskman: aufkrawall
 #
 # This PKGBUILD builds taskman from THIS repository checkout, not from a
 # tarball source: run makepkg from packaging/arch inside the checkout
@@ -12,11 +13,11 @@
 # to disagree.
 
 pkgname=taskman
-pkgver=0.1.49
-pkgrel=3
+pkgver=1.0.0
+pkgrel=1
 pkgdesc='Cross-platform task manager and system monitor'
 arch=('x86_64')
-url='https://github.com/aufkrawall/taskman'
+url='https://github.com/elbecode-dev/TaskDeck'
 license=('MIT')
 # Every library below is dlopened by the window backend rather than linked, so
 # pacman cannot see it as a shared-object dependency and a missing one only

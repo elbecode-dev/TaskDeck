@@ -2590,7 +2590,12 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
     }
 }
 
-const PROJECT_URL: &str = "https://github.com/aufkrawall/taskman";
+const PROJECT_URL: &str = "https://github.com/elbecode-dev/TaskDeck";
+/// The project TaskDeck is a fork of.
+const UPSTREAM_URL: &str = "https://github.com/aufkrawall/taskman";
+/// The release of it the fork started from.
+const UPSTREAM_VERSION: &str = "0.1.49";
+const AUTHOR_MAIL: &str = "christiangit@icloud.com";
 const LICENSE_TEXT: &str = include_str!("../../../../LICENSE");
 
 /// The drives the taskbar's menu offers, and whether each is connected. One that
@@ -2617,8 +2622,11 @@ fn about_section(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
     ui.label(tm_core::app_name());
     let version = i18n::trf(K::AboutVersion, &[env!("CARGO_PKG_VERSION")]);
     ui.label(small(&version));
+    ui.label(small(&i18n::trf(K::AboutForkOf, &[UPSTREAM_VERSION])));
+    ui.label(small(i18n::tr(K::AboutMadeBy)));
+    ui.label(small(AUTHOR_MAIL));
     ui.label(small(&format!(
-        "© 2026 aufkrawall · {}",
+        "© 2026 aufkrawall, Christian (elbecode-dev) · {}",
         i18n::tr(K::AboutLicense)
     )));
     ui.label(small(i18n::tr(K::AboutComponents)));
@@ -2637,6 +2645,14 @@ fn about_section(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
         if ui.button("GitHub").on_hover_text(PROJECT_URL).clicked() {
             let actions = app.actions.clone();
             app.run_shell_action(ui.ctx(), move || actions.open_url(PROJECT_URL));
+        }
+        if ui
+            .button(i18n::tr(K::AboutOriginal))
+            .on_hover_text(UPSTREAM_URL)
+            .clicked()
+        {
+            let actions = app.actions.clone();
+            app.run_shell_action(ui.ctx(), move || actions.open_url(UPSTREAM_URL));
         }
     });
     if open {

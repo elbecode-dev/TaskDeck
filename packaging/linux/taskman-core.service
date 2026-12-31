@@ -11,7 +11,7 @@
 
 [Unit]
 Description=TaskDeck protected core service
-Documentation=https://github.com/aufkrawall/taskman
+Documentation=https://github.com/elbecode-dev/TaskDeck
 # The manifest is the authorization policy: the broker refuses to listen
 # without it. Starting the unit anyway would only produce a restart loop.
 ConditionPathExists=/etc/taskman/core-service.json

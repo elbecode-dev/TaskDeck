@@ -1,224 +1,226 @@
-# TaskDeck
+<div align="center">
 
-A faithful, native-feeling Windows Task Manager reimplementation in Rust —
-down to ClearType text rendering and a software renderer that needs no GPU
-driver at all.
+**English** · [Deutsch](README.de.md)
 
-Four-crate workspace built around a strict platform boundary, with an
-optional protected Windows service for privileged operations and for
-telemetry an ordinary process cannot get unelevated.
+<img src="docs/art/banner-en.svg" width="100%" alt="TaskDeck: Your computer is up to something. Let's find out what.">
 
-## Screenshots
+<br><br>
 
-**Processes** — Apps / Background / Windows grouping driven by window
-ownership, with CPU, memory, GPU, network, disk I/O and disk active time
-sampled live.
+![License: MIT](https://img.shields.io/badge/License-MIT-7c5cff?style=flat-square)
+![Platform: CachyOS and Arch Linux](https://img.shields.io/badge/Made_for-CachyOS_%7C_Arch-0f7c93?style=flat-square)
+![Made with Rust and egui](https://img.shields.io/badge/Made_with-Rust_%2B_egui-cf5a22?style=flat-square)
+![Version 1.0.0](https://img.shields.io/badge/Version-1.0.0-28a745?style=flat-square)
+[![A fork of taskman](https://img.shields.io/badge/Fork_of-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
 
-![TaskDeck Processes tab](docs/screenshots/processes.png)
+[**Install**](#-install) · [**Look around**](#-a-little-house-tour) · [**What's new**](#-what-changed-compared-to-the-original) · [**Is it safe?**](#-a-task-manager-with-manners) · [**Questions**](#-frequently-asked)
 
-**Performance** — overall and per-logical-processor CPU graphs with a
-cursor-anchored readout, alongside memory, per-disk, per-adapter network and
-per-engine GPU views.
+</div>
 
-![TaskDeck Performance tab](docs/screenshots/performance.png)
+## 👋 Hi there!
 
-**Details** — the literal PPID tree over the typed column catalog; the
-User name column is redacted in this capture.
+The fan spins up. The mouse gets sticky. Something is eating 6 GB of memory and it is *not* going to introduce itself.
 
-![TaskDeck Details tab](docs/screenshots/details.png)
+**TaskDeck shows you who it is, how hungry it is, and lets you politely show it the door.** Processes, live graphs, autostart, services: everything in one window, in calm glass colors instead of a spreadsheet from 1998.
 
-## Support
+<div align="center">
+<img src="docs/images/en/hero.webp" width="900" alt="The processes page with apps and background processes, live device meters on the left and details of the selected app on the right">
+</div>
 
-[![GitHub Sponsors](https://img.shields.io/badge/Sponsor%20on%20GitHub-%23EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/aufkrawall)
-[![Ko-fi](https://img.shields.io/badge/Support%20on%20Ko--fi-%23FF6433?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/aufkrawall)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-%23FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/aufkrawall)
+> [!NOTE]
+> **TaskDeck is a fork of [taskman](https://github.com/aufkrawall/taskman) by [aufkrawall](https://github.com/aufkrawall).** The engine, the collectors, the whole solid foundation: that is their work, and it is excellent. We took version 0.1.49, moved it onto a Linux desktop, repainted the house and added a few rooms. If you are on Windows, use the original.
 
-Support through GitHub Sponsors, Ko-fi, or Buy Me a Coffee helps with development
-time, hardware, and tooling. My other open-source projects would also profit from
-donations; they are listed in [Other projects](#other-projects) at the bottom of
-this page.
+## 🏠 A little house tour
 
-## Highlights
+| | |
+|:---:|:---:|
+| <img src="docs/images/en/perf.webp" alt="CPU graph with temperature and clock speed"> | <img src="docs/images/en/cores.webp" alt="One graph for each of the 24 logical processors"> |
+| **The engine room: Performance**<br>Graphs that glide instead of hop. Now with the CPU temperature, so you know *why* it sounds like that. | **The choir: every core**<br>One button, 24 little graphs. Find the one core doing all the work while 23 watch. |
+| <img src="docs/images/en/gpu.webp" alt="Graphics card page with engines and video memory"> | <img src="docs/images/en/mem.webp" alt="Memory page with usage graph and composition bar"> |
+| **The art studio: GPU**<br>Load, video memory, temperature. In a calm blue, because orange looked worried. | **The pantry: Memory**<br>What is in use, what is cached, what is still free. No, "free RAM" is not wasted RAM. |
+| <img src="docs/images/en/history.webp" alt="CPU time per program since the history was started"> | <img src="docs/images/en/startup.webp" alt="Programs that start with the desktop, enabled or disabled"> |
+| **The diary: App history**<br>Who has used the most CPU time? Scripts are now counted one by one, so Python can no longer hide behind Python. | **The alarm clocks: Startup apps**<br>Who gets up with your desktop, and who may sleep in. |
+| <img src="docs/images/en/services.webp" alt="List of system services with status and startup type"> | <img src="docs/images/en/details.webp" alt="Process tree with PID, user and memory"> |
+| **The boiler room: Services**<br>Start, stop, enable, disable. Your desktop asks for the password before anything happens. | **The family album: Details**<br>The full process tree. Finally see who started whom, and who has to take responsibility. |
 
-- **Processes** — native-style grouped presentation (Apps / Background /
-  Windows) with window-ownership-driven app grouping, plus a literal PPID
-  tree on Details. Multi-select, search across name, publisher, PID, user,
-  image path and command line, keyboard navigation, and PID-reuse-safe
-  destructive actions.
-- **Performance** — CPU (overall + per-logical-processor with kernel times),
-  memory, disk, network (per-adapter with IPv4/IPv6/SSID/signal metadata),
-  and GPU with per-engine graphs.
-- **Real telemetry, honestly missing** — per-process network comes from a
-  real-time ETW session (hosted by the optional service so the unelevated
-  GUI can see it), GPU engines from DXGI/PDH, process owners from token
-  queries. When telemetry is unavailable the UI shows "—", never a
-  fabricated zero.
-- **Details** — typed column catalog with persisted visibility/order/width,
-  a module inspector with guarded unload, full-memory dumps, priority,
-  affinity, efficiency mode, and UAC virtualization.
-- **Privileged operations behind a protected broker** — `taskman-service.exe`
-  is a delayed-auto LocalSystem service that owns only an allowlisted set of
-  commands over a local named pipe with kernel-derived PID +
-  executable-path checks, protected DACLs, and staged hash-verified upgrades
-  in Program Files.
-- **Our own egui fork**, [egui-clearcpu](https://github.com/aufkrawall/egui-clearcpu),
-  which adds sub-pixel (ClearType) text rasterization and a native CPU
-  renderer, alongside the glow/wgpu backends. Its
-  [FORK.md](https://github.com/aufkrawall/egui-clearcpu/blob/clearcpu/FORK.md)
-  lists every difference from upstream egui.
-- Tray with close-to-tray and autostart, single-instance coordination, an
-  optional Task Manager replacement (IFEO), German/English localization,
-  and light/dark themes.
+### 🖱️ Right click, and things happen
 
-## Keyboard shortcuts
+<div align="center">
+<img src="docs/images/en/menu.webp" width="820" alt="Context menu of a process with end task, priority, affinity, dump and more">
+</div>
 
-The full, localized list is always one keystroke away: press <kbd>F1</kbd>
-for the in-app help.
+End it, end its whole family, freeze it, nudge its priority, pin it to certain cores, find its file or ask the internet what on earth it is.
 
-| Keys | Action |
-| --- | --- |
-| <kbd>F5</kbd> | Refresh data (also refreshes tab-local caches while paused) |
-| <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd> | Move between the search box, the sidebar, the command buttons and the page content |
-| <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Alt</kbd>+<kbd>F</kbd> | Focus the process search |
-| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Next page |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> | Previous page |
-| <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Jump directly to page 1–9 |
-| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
-| <kbd>Ctrl</kbd>+<kbd>N</kbd> | Run new task |
-| <kbd>Del</kbd> | End the selected processes (asks for confirmation; Processes/Details) |
-| <kbd>Menu</kbd> / <kbd>Shift</kbd>+<kbd>F10</kbd> | Open the context menu of the selection |
-| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> | Move the selection |
-| <kbd>←</kbd> <kbd>→</kbd> | Move between column headers; scrub a focused chart; resize a focused column splitter |
-| <kbd>Ctrl</kbd>+<kbd>←</kbd> <kbd>→</kbd> | Resize the focused column (<kbd>Shift</kbd> for larger steps) |
-| <kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> | Move the focused column one position |
-| <kbd>Enter</kbd> | Run the row action / commit the search / sort the focused column |
-| <kbd>Space</kbd> | Add or remove the row from the selection |
-| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Move between controls |
-| <kbd>Esc</kbd> | Close a dialog / clear the search |
-| <kbd>F1</kbd> | Show or hide this help |
+### 🏷️ Don't like the name? Change it.
 
-Open dialogs keep keyboard ownership while they are up: the global
-shortcuts above stand down until the dialog is closed.
+Call it *CyberDeck*, *Control Room* or *Gerald*. Click the little pencil next to the name, right-click the title bar, or use the settings. The sidebar, the window title and your start menu follow along.
 
-## Requirements
+| 1. Click the pencil | 2. Type | 3. Done |
+|:---:|:---:|:---:|
+| <img src="docs/images/en/pencil.webp" width="270" alt="A pencil appears next to the name"> | <img src="docs/images/en/rename.webp" width="270" alt="The rename dialog"> | <img src="docs/images/en/renamed.webp" width="270" alt="The sidebar now says CyberDeck"> |
 
-- Windows 11 (developed for and tested on; Linux/macOS platform backends
-  exist in the tree but are secondary)
-- Rust 1.95+ (edition 2024; the dependencies need it)
-- Python 3.10+ for the `build.py` release driver
+### ☀️ For people who open the curtains
 
-### Linux / Wayland
+<div align="center">
+<img src="docs/images/en/light.webp" width="820" alt="The processes page in the light theme"><br>
+<sub>All screenshots come from a demo machine called <code>cachy-demo</code> with a user called <code>demo</code>.</sub>
+</div>
 
-On Wayland, applications cannot position themselves or force their stacking
-order, so **Always on top**, **window position** (remembering/restoring it) and
-**Replace Task Manager** must be handled by the Wayland compositor instead of
-TaskDeck, e.g. with KWin window rules (System Settings → Window Management →
-Window Rules).
+## ✨ What changed compared to the original
 
-## Building
+The starting point is taskman 0.1.49. Here is what TaskDeck does differently on Linux.
 
-The program was called TaskMan before. Files, folders, the service and the
-repository keep the short name `taskman`, so updates and settings carry over.
+| | Original | TaskDeck |
+|---|---|---|
+| **Home** | Windows first, Linux alongside | Linux, tuned on CachyOS with KDE Plasma |
+| **Look** | Windows 11 style | Rounded glass panels, a deep blue dark theme with soft violet and cyan lights, a pale blue light theme |
+| **Window** | System title bar | Its own title bar with three friendly dots that show what they do on hover |
+| **Sidebar** | Page list | Page list with colored icons plus live meters for CPU, memory, disks, network and GPU |
+| **Right column** | | Details of the selected process and the top CPU consumers, on wide windows |
+| **Name** | taskman | TaskDeck, or whatever you like |
 
-```bash
-# development loop (fast, debug)
-cargo build -p tm-app
+<details open>
+<summary><b>🆕 Added</b></summary>
 
-# full quality gate: fmt --check + clippy -D warnings + all workspace tests
-# (including Windows integration tests) + the winit fork gate
-python build.py --check
+- Enable and disable services, with the password prompt from Polkit
+- The last 30 journal lines of a selected service (windows from 1420 px)
+- CPU temperature
+- Buttons to switch between the overall CPU graph and one graph per core
+- Grouped background processes: all those `akonadi`, `gvfs` and portal helpers share one row each
+- Your own program name
+- Cog and terminal symbols for processes without an icon
 
-# release build of the host binary
-python build.py --host-only
+</details>
 
-# release packaging into dist/ (always adds Linux x86_64; glibc when
-# cross/cargo-zigbuild is installed, otherwise a static musl build via rust-lld)
-python build.py
+<details>
+<summary><b>💅 Improved</b></summary>
+
+- Graphs glide continuously between two measurements
+- Linux sampling needs about a third less processor time (the gliding graphs cost a little while you watch them)
+- Larger text, taller rows, and your KDE system font
+- Calmer tables: soft tints instead of solid color blocks, dimmed zeros, no more cut-off column headers
+- Memory in MB below 1 GB and in GB above
+- Startup types of services translated, long names readable
+- The CPU graph grows with the window, drives are named by device
+
+</details>
+
+<details>
+<summary><b>🔧 Fixed</b></summary>
+
+- Startup apps that your desktop never starts are no longer shown as enabled
+- Programs run through Python, Node, Java or a shell are counted one by one in the app history
+- Many more programs show their real icon
+- Virtualization and platform show an answer instead of a dash where the system knows it
+- CPU and memory stay visible in small windows
+- Arrows in the F1 help, contrast in the light theme, "animations off" is respected
+
+</details>
+
+<details>
+<summary><b>🧹 Removed</b></summary>
+
+- The Drivers page, which had nothing to show on Linux
+
+</details>
+
+The long version is in the [changelog](CHANGELOG.md).
+
+## 📦 Install
+
+For CachyOS, Arch and their relatives. Three lines, then time for a cup of tea:
+
+```sh
+git clone https://github.com/elbecode-dev/TaskDeck.git
+cd TaskDeck/packaging/arch
+makepkg -si
 ```
 
-The binaries land in `target/release/taskman.exe` and
-`target/release/taskman-service.exe`. `taskman.exe --selfcheck` runs a
-headless sampling smoke test and prints a JSON summary.
+You will find **TaskDeck** in your application menu. The command and package are still called `taskman`, so an installed original is replaced and your settings carry over.
 
-## Installing on Windows
+> [!IMPORTANT]
+> The package also switches on a small background service, `taskman-core`. It runs as root and does the privileged jobs, so you are not asked for a password all the time. If you would rather not have it: `sudo systemctl disable --now taskman-core`. TaskDeck works without it, but an update switches it on again.
 
-Release packaging produces two ways to install:
+| I want to … | Then … |
+|---|---|
+| **update** | run `git pull`, then `makepkg -si` again |
+| **say goodbye** | run `sudo pacman -Rns taskman`. No hard feelings! |
+| **use another distribution** | the original's release script (`build.py`) also knows deb and rpm. We have not tested those. |
 
-- **Setup installer (recommended):** run
-  `taskman-v<version>-windows-<arch>-setup.exe`. It installs to
-  `%ProgramFiles%\TaskMan`, registers and starts the background service (so
-  the app works without UAC prompts afterwards), creates Start menu and
-  optional desktop shortcuts, and adds an uninstall entry to Settings > Apps.
-  The wizard follows the Windows 11 dark/light theme. Unattended installs use
-  `/S`; see `taskman-setup.exe --help` for `--uninstall`, `--no-start-menu`,
-  `--desktop`, `--launch` and `--no-service`. The install directory is fixed
-  at `%ProgramFiles%\TaskMan` because the service must live in a protected
-  directory.
-- **Portable archive:** extract `taskman-v<version>-windows-<arch>.zip` into
-  an administrator-protected folder and register the service from an elevated
-  prompt with `taskman.exe --core-service=install --core-service-user=<sid>`
-  (or skip the service; protected actions then ask for elevation).
+## 🤝 A task manager with manners
 
-## Variable refresh rate on Windows
+- **It asks before it breaks things.** Ending several processes or disabling a service needs your yes.
+- **It never makes numbers up.** If something cannot be measured, you see "—", not a comforting zero.
+- **No account, no ads, no tracking.** The web only gets involved when *you* click a link or "Search online".
+- **No root for the window.** The interface runs as you. Privileged jobs go through Polkit or the small service.
 
-With the D3D12 renderer on Windows, add `taskman.exe` to its own application
-profile in the GPU driver and disable variable refresh rate (VRR) for it.
-TaskDeck presents only when something on screen changes, and a VRR display
-follows that idle presentation rate: the refresh rate swings with every burst
-of input, and the panel can flicker or dim while the window just sits there.
+## 💬 Frequently asked
 
-- **NVIDIA:** create a new profile for `taskman.exe` in NVIDIA Profile
-  Inspector, then set **Gsync - Application State** to **Force Off**.
-- **AMD Radeon:** add `taskman.exe` under the driver panel's application
-  profiles and disable VRR inside that added profile.
+**Will my computer be faster afterwards?**<br>
+Only if you end the thing that made it slow. TaskDeck points, you decide.
 
-None of this is necessary with CPU rendering: the CPU renderer never creates a
-DXGI swapchain, so the driver never considers TaskDeck a VRR candidate.
+**Can I end everything?**<br>
+You can try. Your desktop will have opinions.
 
-## Repository layout
+**Does it run on Windows?**<br>
+The Windows code from the original is still in here, but we neither test nor ship it. Please use [the original](https://github.com/aufkrawall/taskman).
+
+**Wayland?**<br>
+Yes. "Always on top" and remembering the window position belong to your compositor there, for example as a KWin window rule.
+
+**Why is the command still called `taskman`?**<br>
+So that updates find your installation and your settings. The name on the door is TaskDeck.
+
+## ⌨️ For keyboard people
+
+| Keys | Action |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>9</kbd> | Jump to a page |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search processes |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | Run a new task |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Del</kbd> | End the selected processes (asks first) |
+| <kbd>F5</kbd> | Refresh |
+| <kbd>F1</kbd> | Show all shortcuts |
+
+## 🛠️ Lend a hand
+
+Found a bug or have an idea? [Open an issue](https://github.com/elbecode-dev/TaskDeck/issues), in English or German. If the bug also happens in the original, its author will be glad to hear about it too.
+
+<details>
+<summary>For developers</summary>
+
+<br>
+
+You need Rust 1.95 or later and Python 3.10 or later.
+
+```sh
+cargo run --release -p tm-app            # start TaskDeck (binary: taskman)
+cargo test --workspace                   # all tests
+python3 build.py --check --host-only     # formatting, clippy, tests, release build
+```
 
 | Path | What it is |
-| --- | --- |
-| `crates/tm-core` | Platform-agnostic model, engine, settings, app history, i18n |
-| `crates/tm-platform` | OS collectors and actions behind traits (Windows stack under `win/`) |
-| `crates/tm-ui` | Shared Windows-11 theme palette and font setup (app + installer) |
-| `crates/tm-app` | The eframe GUI |
-| `crates/tm-service` | The optional Windows service executable |
-| `crates/tm-installer` | The self-contained Windows setup (`taskman-setup.exe`) |
-| `vendor/winit` | Vendored winit with a few window and event-loop patches |
-| `audit.md`, `hardening/`, `llm-wiki/` | Parity audit, security-analysis artifacts, and maintainer documentation |
+|---|---|
+| `crates/tm-core` | Model, engine, settings, translations |
+| `crates/tm-platform` | Collectors and actions per operating system |
+| `crates/tm-ui` | Theme and fonts |
+| `crates/tm-app` | The interface |
+| `crates/tm-service` | The background service |
+| `llm-wiki/` | Maintainer notes, inherited from the original and extended |
 
-## Diagnostics
+</details>
 
-| Environment variable | Effect |
-| --- | --- |
-| `TASKMAN_RENDERER=cpu\|d3d12\|vulkan\|metal\|opengl\|software\|wgpu` | Pin one compiled renderer backend |
-| `TASKMAN_GPU=cpu\|d3d12\|vulkan\|metal` | Override the saved renderer preference for one run (fallbacks allowed) |
-| `TASKMAN_FPS_PROBE=1` | Continuous repaints + fps overlay |
-| `TASKMAN_DIALOG=settings\|run` | Open a dialog at startup |
-| `TASKMAN_PERF=<key>` | Preselect a Performance resource |
-| `TASKMAN_DATA_DIR` / `TASKMAN_CONFIG_DIR` | Isolate data/config directories |
+## 💜 Credits
 
-## Status
+- **[aufkrawall](https://github.com/aufkrawall)** wrote [taskman](https://github.com/aufkrawall/taskman), the foundation of everything here, and the [egui-clearcpu](https://github.com/aufkrawall/egui-clearcpu) fork that renders it so crisply. If TaskDeck makes you happy, consider supporting them: [GitHub Sponsors](https://github.com/sponsors/aufkrawall) · [Ko-fi](https://ko-fi.com/aufkrawall) · [Buy Me a Coffee](https://buymeacoffee.com/aufkrawall)
+- **TaskDeck** is continued by **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), with help from Claude. Contact: [christiangit@icloud.com](mailto:christiangit@icloud.com)
 
-Substantially at parity for daily use. The precise remaining gaps (SRUM-backed
-app history, startup-impact telemetry, memory composition, accessibility, and
-more) are itemized in `audit.md` and `llm-wiki/known-debt.md`.
+<div align="center">
 
-## Other projects
+<br>
 
-- [capture-engine](https://github.com/aufkrawall/capture-engine) — game capture,
-  recording, overlays, graphics overrides, and frame pacing for Windows
-- [green-curve](https://github.com/aufkrawall/green-curve) — open-source GPU curve undervolting and overclocking
-- [testsmem4u](https://github.com/aufkrawall/testsmem4u) — cross-platform RAM testing tool using proven patterns
-- [Shader-Stress](https://github.com/aufkrawall/Shader-Stress) — CPU stress test with shader-compilation-like
-  workloads
-- [obs-indicator](https://github.com/aufkrawall/obs-indicator) — a low-overhead OBS recording-status indicator
+**Thanks for stopping by! Please close your tabs on the way out.**
 
-More projects are available on [my GitHub profile](https://github.com/aufkrawall?tab=repositories). All of these
-projects would also profit from donations — see [Support](#support) at the top of this page.
+<sub>© 2026 aufkrawall · © 2026 Christian (elbecode-dev) · <a href="LICENSE">MIT License</a></sub>
 
-## License
-
-MIT — see [LICENSE](LICENSE). The [egui fork](https://github.com/aufkrawall/egui-clearcpu)
-is MIT OR Apache-2.0; the vendored winit is Apache-2.0.
+</div>
