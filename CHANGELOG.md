@@ -10,6 +10,21 @@
 - **Less processor time:** Linux sampling takes about a third less time, because private memory is re-read less often and follows the resident size in between.
 - **Linux, KDE Plasma:** TRusty Task Man uses the font chosen in Plasma's system settings.
 
+### Changed
+
+- **Drivers page removed:** It had nothing to show on Linux.
+
+### Fixed
+
+- **Startup apps:** Entries the running desktop never starts (`OnlyShowIn` / `NotShowIn`) are no longer listed as enabled.
+- **Small windows:** Processes keeps CPU and Memory visible, the Performance cards make room for the graph, and the device name no longer overlaps the page title.
+- **Shortcut help:** The arrow keys show as arrows instead of empty boxes.
+- **Column headers:** A label that does not fit ends in "…" and shows in full on hover.
+- **Wording:** "Unknown" virtualization shows as "—", and App history no longer mentions Windows.
+- **Light theme:** Accent and warning colors have more contrast.
+- **Reduced motion:** Graphs no longer glide when Plasma's animations are switched off.
+
+
 ## 0.1.49 - 2026-12-29
 
 ### Improved

@@ -178,6 +178,8 @@
 #![deny(rust_2018_idioms)]
 #![deny(rustdoc::broken_intra_doc_links)]
 #![deny(clippy::all)]
+// Newer Clippy objects to upstream code the fork leaves alone.
+#![allow(unknown_lints, clippy::try_from_instead_of_from_str, clippy::unnecessary_lazy_evaluations)]
 #![deny(unsafe_op_in_unsafe_fn)]
 #![cfg_attr(clippy, deny(warnings))]
 // Doc feature labels can be tested locally by running RUSTDOCFLAGS="--cfg=docsrs" cargo +nightly

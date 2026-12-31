@@ -209,7 +209,15 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
 
     ui.horizontal_top(|ui| {
         // ---------------- left column of cards (user-resizable) -------------
-        let mut card_w = app.shared.settings.perf_card_width.clamp(180.0, 520.0);
+        // In a narrow window the cards give way to the graph; the saved width
+        // stays what the user chose.
+        let max_w = (ui.available_width() * 0.4).max(250.0);
+        let mut card_w = app
+            .shared
+            .settings
+            .perf_card_width
+            .clamp(180.0, 520.0)
+            .min(max_w);
         let card_rect = egui::Rect::from_min_size(
             ui.available_rect_before_wrap().min,
             egui::vec2(card_w, ui.available_height()),
@@ -1154,19 +1162,23 @@ fn bytes_or_dash(bytes: u64) -> String {
 fn page_title(ui: &mut egui::Ui, pal: &Palette, title: &str, right: &str) {
     let (rect, _) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::hover());
-    ui.painter().text(
+    let title = ui.painter().text(
         Pos2::new(rect.left() + GUTTER, rect.center().y),
         Align2::LEFT_CENTER,
         title,
         FontId::proportional(31.0),
         pal.text,
     );
-    ui.painter().text(
-        Pos2::new(rect.right() - GUTTER, rect.center().y),
+    // The device name takes what the title leaves, so the two never overlap.
+    let end = rect.right() - GUTTER;
+    paint_ellipsized(
+        ui,
+        Pos2::new(end, rect.center().y),
         Align2::RIGHT_CENTER,
         right,
         FontId::proportional(17.0),
         pal.text,
+        end - title.right() - 12.0,
     );
 }
 
@@ -1969,6 +1981,7 @@ fn cpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
                     match snap.cpu.virtualization.as_str() {
                         "Enabled" => i18n::tr(K::VirtEnabled),
                         "Disabled" => i18n::tr(K::VirtDisabled),
+                        "Unknown" => "—",
                         other => other,
                     },
                 );

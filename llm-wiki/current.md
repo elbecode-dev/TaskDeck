@@ -2236,3 +2236,13 @@ The window itself is now treated as a thing that can fail, not as a given:
   8 ms per tick, repeat after a 4 MiB (or 5 %) resident change or 20 s+, and
   `cached_private_ws` moves the cached figure with the resident size meanwhile.
 - On Plasma, `tm-ui/src/fonts.rs` takes the UI family from `kdeglobals`.
+
+## Linux audit fixes (unreleased)
+
+- The Drivers tab is gone. `PlatformActions::list_kernel_drivers` and the
+  Windows enumeration remain (selfcheck uses them).
+- `TmTable::fit_leading` narrows leading text columns for one frame without
+  changing the stored widths.
+- Sandboxed UI runs cannot use `fc-match` (it is "not trusted" under `bwrap`),
+  so font fallback must be checked on the normal system.
+

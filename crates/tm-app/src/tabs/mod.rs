@@ -3,7 +3,6 @@
 pub mod app_history;
 pub mod connections;
 pub mod details;
-pub mod drivers;
 pub mod hosted_services;
 pub mod inspector;
 pub mod modules;

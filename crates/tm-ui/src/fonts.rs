@@ -327,15 +327,25 @@ fn load_system_fonts() -> SystemFontCache {
             ],
         ),
     ];
-    let symbol = symbol_candidates.iter().find_map(|(name, paths)| {
-        let (bytes, index) = load_first_face(paths)?;
-        Some(LoadedFace {
-            name,
-            bytes,
-            index,
-            is_segoe_var: false,
-        })
-    });
+    // Ask Fontconfig for a face that has the arrows the shortcut help prints:
+    // the fixed paths above do not exist on every distribution.
+    #[cfg(target_os = "linux")]
+    let arrows = fontconfig_match_face("sans:charset=2190 2192");
+    #[cfg(not(target_os = "linux"))]
+    let arrows: Option<(String, u32)> = None;
+    let arrows = arrows.map(|face| ("FontconfigSymbols", vec![face]));
+    let symbol = arrows
+        .iter()
+        .chain(symbol_candidates)
+        .find_map(|(name, paths)| {
+            let (bytes, index) = load_first_face(paths)?;
+            Some(LoadedFace {
+                name,
+                bytes,
+                index,
+                is_segoe_var: false,
+            })
+        });
 
     let mut mono_candidates: Vec<(&'static str, Vec<FontSource>)> = Vec::new();
     #[cfg(target_os = "linux")]
@@ -553,11 +563,45 @@ fn plasma_ui_family() -> Option<String> {
     {
         return None;
     }
+    kdeglobals_font_family(&kdeglobals_text()?)
+}
+
+#[cfg(target_os = "linux")]
+fn kdeglobals_text() -> Option<String> {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
-    kdeglobals_font_family(&std::fs::read_to_string(config.join("kdeglobals")).ok()?)
+    std::fs::read_to_string(config.join("kdeglobals")).ok()
+}
+
+/// Whether the desktop asks for motion: false when Plasma's animation speed
+/// is set to "instant" (`[KDE] AnimationDurationFactor=0`).
+pub fn animations_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        #[cfg(target_os = "linux")]
+        {
+            !kdeglobals_text().is_some_and(|text| animations_off(&text))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            true
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn animations_off(kdeglobals: &str) -> bool {
+    kdeglobals
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "[KDE]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .find_map(|line| line.strip_prefix("AnimationDurationFactor="))
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .is_some_and(|factor| factor <= 0.0)
 }
 
 /// Family of `[General] font=Family,size,...` in a `kdeglobals` file.
@@ -694,6 +738,15 @@ mod tests {
             kdeglobals_font_family("[General]\n[Other]\nfont=X,1\n"),
             None
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn plasma_instant_animations_switch_motion_off() {
+        assert!(animations_off("[KDE]\nAnimationDurationFactor=0\n"));
+        assert!(!animations_off("[KDE]\nAnimationDurationFactor=0.5\n"));
+        assert!(!animations_off("[Other]\nAnimationDurationFactor=0\n"));
+        assert!(!animations_off(""));
     }
 
     /// A minimal sfnt header with `tables` directory records.

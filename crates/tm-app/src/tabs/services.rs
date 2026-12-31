@@ -635,11 +635,6 @@ pub(crate) fn dispatch_control(
 
     let done_flag = app.shared.service_control.flag();
     let services_cache = app.shared.services_cache.clone();
-    // Driver Stop/Restart park here too (via `pending_service_control`). The
-    // Drivers tab is told when the action has FINISHED: `control_service`
-    // blocks until the target state, so a refresh requested right after the
-    // spawn would sample the state from before it.
-    let drivers_done = app.drivers.action_done_signal();
     let wake = {
         let c = ctx.clone();
         move || c.request_repaint()
@@ -664,7 +659,6 @@ pub(crate) fn dispatch_control(
                 }
             }
             *tm_core::sync::lock(&services_cache) = None;
-            drivers_done.store(true, std::sync::atomic::Ordering::Release);
             done_flag.store(false, std::sync::atomic::Ordering::Relaxed);
             wake();
         });
@@ -687,7 +681,6 @@ pub fn control_confirm_dialog(app: &mut TaskManApp, ctx: &egui::Context, pal: &t
             .and_then(|c| c.items.iter().find(|s| s.name == name))
             .map(|s| s.display_name.clone())
     }
-    .or_else(|| app.drivers.display_name_of(&name))
     .unwrap_or_else(|| name.clone());
     let title = match action {
         tm_platform::actions::ServiceAction::Stop => i18n::tr(K::StopService),

@@ -362,7 +362,7 @@ fn drive(rig: &mut Rig) {
     }
 
     // Page switches and back, then more scrolling on the returned page.
-    for tab in [Tab::Performance, Tab::Drivers, Tab::Processes] {
+    for tab in [Tab::Performance, Tab::Services, Tab::Processes] {
         rig.app.tab = tab;
         for _ in 0..3 {
             rig.step(Vec::new());

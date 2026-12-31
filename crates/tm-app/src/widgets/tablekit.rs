@@ -807,6 +807,9 @@ pub struct TmTable {
     /// `None` preserves the historical default-width fallback for tables
     /// that have not yet registered an intrinsic measurement.
     auto_widths: Vec<Option<f32>>,
+    /// `(column, chosen width, squeezed width)` of every column
+    /// [`TmTable::fit_leading`] narrowed for this window.
+    squeezed: Vec<(usize, f32, f32)>,
     /// Display indices the user may drag to reorder. Empty disables the
     /// gesture, which is the default: most tables here have a fixed layout,
     /// and a column dragged out of the numeric block would tear the heat
@@ -850,6 +853,7 @@ impl TmTable {
             text_measures: std::cell::Cell::new(0),
             id,
             auto_widths: vec![None; cols.len()],
+            squeezed: Vec::new(),
             cols,
             row_h: ROW_H,
             row_overlay: std::cell::Cell::new(None),
@@ -896,8 +900,38 @@ impl TmTable {
     pub fn stored_widths(&self) -> std::collections::BTreeMap<String, f32> {
         self.cols
             .iter()
-            .map(|c| (c.id.to_string(), c.width))
+            .enumerate()
+            .map(|(i, c)| {
+                // A width narrowed only for this window is not the user's.
+                let width = self
+                    .squeezed
+                    .iter()
+                    .find(|&&(col, _, narrow)| col == i && c.width == narrow)
+                    .map_or(c.width, |&(_, chosen, _)| chosen);
+                (c.id.to_string(), width)
+            })
             .collect()
+    }
+
+    /// In a narrow window, narrow the given leading columns (in order, each
+    /// down to its floor) until `keep` pixels of the columns behind the first
+    /// `leading` ones fit into `avail`. [`TmTable::stored_widths`] still
+    /// reports the chosen widths.
+    pub fn fit_leading(&mut self, avail: f32, keep: f32, floors: &[(usize, f32)]) {
+        let leading = floors.len().min(self.cols.len());
+        let used: f32 = (0..leading).map(|i| self.col_width(i)).sum();
+        let mut excess = used + keep - avail;
+        for &(i, floor) in floors {
+            if excess <= 0.0 || i >= self.cols.len() {
+                continue;
+            }
+            let chosen = self.col_width(i);
+            let narrow = (chosen - excess).max(floor).min(chosen);
+            excess -= chosen - narrow;
+            self.cols[i].width = narrow;
+            self.squeezed.push((i, chosen, narrow));
+        }
+        self.layout.borrow_mut().take();
     }
 
     pub fn changed_this_frame(&self) -> bool {
@@ -1316,11 +1350,24 @@ impl TmTable {
             }
 
             let label_painter = ui.painter_at(cell);
-            let label_galley = label_painter.layout_no_wrap(
+            let mut job = egui::text::LayoutJob::simple_singleline(
                 col.label.to_owned(),
                 FontId::proportional(FONT_HDR_LABEL),
                 pal.text_dim,
             );
+            // Room for the padding on both sides and, beside it, the caret.
+            let caret_room = if sorted.is_some() && !two_line {
+                14.0
+            } else {
+                0.0
+            };
+            job.wrap = egui::text::TextWrapping::truncate_at_width(
+                (cell.width() - 20.0 - caret_room).max(0.0),
+            );
+            let label_galley = label_painter.layout_job(job);
+            if label_galley.elided && col.tooltip.is_none() {
+                resp.clone().on_hover_text(col.label);
+            }
             if let Some((_, asc)) = sorted {
                 // Beside the label, except where it has the aggregate's line to
                 // itself.
@@ -2180,6 +2227,24 @@ pub fn hover_text_at_fixed_pointer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_narrow_window_narrows_the_text_columns_but_keeps_their_chosen_widths() {
+        let cols = vec![
+            TmColumn::text("name", "Name", 360.0),
+            TmColumn::text("status", "Status", 190.0),
+            TmColumn::num("cpu", "CPU", 100.0),
+        ];
+        let mut t = TmTable::new("t", cols, None);
+        t.fit_leading(600.0, 200.0, &[(1, 80.0), (0, 200.0)]);
+        assert_eq!((t.col_width(0), t.col_width(1)), (320.0, 80.0));
+        assert_eq!(t.stored_widths()["name"], 360.0);
+        assert_eq!(t.stored_widths()["status"], 190.0);
+        let wide = vec![TmColumn::text("name", "Name", 360.0)];
+        let mut t = TmTable::new("t", wide, None);
+        t.fit_leading(900.0, 200.0, &[(0, 200.0)]);
+        assert_eq!(t.col_width(0), 360.0);
+    }
 
     #[test]
     fn accessible_table_exposes_headers_rows_cells_and_active_selection() {

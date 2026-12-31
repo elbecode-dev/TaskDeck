@@ -110,7 +110,11 @@ impl<'a> TimeAxis<'a> {
     /// Let the curves scroll continuously between two samples instead of
     /// stepping once per sample.
     pub fn gliding(mut self, lag_ms: u64) -> Self {
-        self.lag_ms = lag_ms;
+        self.lag_ms = if tm_ui::fonts::animations_enabled() {
+            lag_ms
+        } else {
+            0
+        };
         self
     }
 
@@ -187,6 +191,9 @@ pub(crate) fn ease_to(
     seconds: f64,
     max_ratio: Option<f64>,
 ) -> f64 {
+    if !tm_ui::fonts::animations_enabled() {
+        return target;
+    }
     let id = id.with("ease");
     let now = ui.input(|input| input.time);
     let pass = ui.ctx().cumulative_pass_nr();

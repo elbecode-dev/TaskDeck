@@ -756,6 +756,8 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
     prepare_auto_fit_widths(ui, &mut table, rows, &aggs, &value_order, &info_cols);
 
     let avail = tablekit::table_avail(ui);
+    // A small window shows at least CPU and Memory: Status gives way first.
+    table.fit_leading(avail, 200.0, &[(1, 80.0), (0, 200.0)]);
     // Where the header row lands, captured before the table consumes the
     // space: a right-click there opens the column menu (see `header_menu`).
     let header_rect = egui::Rect::from_min_size(

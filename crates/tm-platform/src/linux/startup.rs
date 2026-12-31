@@ -48,6 +48,24 @@ struct DesktopFile {
     exec: Option<String>,
     hidden: Option<bool>,
     source: PathBuf,
+    only_show_in: Option<String>,
+    not_show_in: Option<String>,
+}
+
+impl DesktopFile {
+    /// `OnlyShowIn` / `NotShowIn` against the colon-separated
+    /// `XDG_CURRENT_DESKTOP`. An unknown desktop hides nothing.
+    fn runs_on(&self, desktop: &str) -> bool {
+        if desktop.is_empty() {
+            return true;
+        }
+        let lists = |list: &str| {
+            list.split(';')
+                .any(|name| !name.is_empty() && desktop.split(':').any(|d| d == name))
+        };
+        self.only_show_in.as_deref().is_none_or(lists)
+            && !self.not_show_in.as_deref().is_some_and(lists)
+    }
 }
 
 pub fn list_autostart() -> Vec<StartupItem> {
@@ -78,12 +96,22 @@ pub fn list_autostart() -> Vec<StartupItem> {
             if parsed.hidden.is_some() {
                 slot.hidden = parsed.hidden;
             }
+            if parsed.only_show_in.is_some() {
+                slot.only_show_in = parsed.only_show_in;
+            }
+            if parsed.not_show_in.is_some() {
+                slot.not_show_in = parsed.not_show_in;
+            }
             slot.source = path;
         }
     }
 
+    // An entry the running desktop never starts is not one of its startup
+    // apps: listing it as enabled would claim something that does not happen.
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let mut items: Vec<StartupItem> = merged
         .into_iter()
+        .filter(|(_, parsed)| parsed.runs_on(&desktop))
         .map(|(file_name, parsed)| {
             let enabled = parsed.hidden != Some(true);
             StartupItem {
@@ -133,6 +161,10 @@ fn parse_desktop(path: &Path) -> DesktopFile {
                 out.exec = Some(v.to_string());
             } else if let Some(v) = line.strip_prefix("Hidden=") {
                 out.hidden = parse_bool(v);
+            } else if let Some(v) = line.strip_prefix("OnlyShowIn=") {
+                out.only_show_in = Some(v.to_string());
+            } else if let Some(v) = line.strip_prefix("NotShowIn=") {
+                out.not_show_in = Some(v.to_string());
             }
         }
     }
@@ -311,6 +343,21 @@ fn write_replacing(path: &Path, contents: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_entries_the_running_desktop_starts_are_listed() {
+        let entry = |only: Option<&str>, not: Option<&str>| DesktopFile {
+            only_show_in: only.map(str::to_string),
+            not_show_in: not.map(str::to_string),
+            ..Default::default()
+        };
+        assert!(entry(None, None).runs_on("KDE"));
+        assert!(entry(Some("GNOME;KDE;"), None).runs_on("KDE"));
+        assert!(!entry(Some("GNOME;Unity;"), None).runs_on("KDE"));
+        assert!(!entry(None, Some("KDE;GNOME;")).runs_on("KDE"));
+        assert!(entry(Some("GNOME;"), None).runs_on("ubuntu:GNOME"));
+        assert!(entry(Some("GNOME;"), None).runs_on(""));
+    }
 
     #[test]
     fn parses_hidden_inside_desktop_entry_only() {

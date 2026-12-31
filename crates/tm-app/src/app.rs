@@ -83,11 +83,10 @@ pub enum Tab {
     Users,
     Details,
     Services,
-    Drivers,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Processes,
         Tab::Performance,
         Tab::AppHistory,
@@ -95,7 +94,6 @@ impl Tab {
         Tab::Users,
         Tab::Details,
         Tab::Services,
-        Tab::Drivers,
     ];
 
     /// Canonical key used by `--tab=`, the default-start-page setting and
@@ -109,7 +107,6 @@ impl Tab {
             Tab::Users => "users",
             Tab::Details => "details",
             Tab::Services => "services",
-            Tab::Drivers => "drivers",
         }
     }
 
@@ -127,7 +124,6 @@ impl Tab {
             Tab::Users => i18n::tr(K::TabUsers),
             Tab::Details => i18n::tr(K::TabDetails),
             Tab::Services => i18n::tr(K::TabServices),
-            Tab::Drivers => i18n::tr(K::TabDrivers),
         }
     }
 
@@ -141,7 +137,6 @@ impl Tab {
             Tab::Users => Users,
             Tab::Details => Details,
             Tab::Services => Services,
-            Tab::Drivers => Drivers,
         }
     }
 }
@@ -456,8 +451,6 @@ pub struct TaskManApp {
     pub pending_dump_pick: Option<crate::tabs::details::PendingDumpPick>,
     // Services tab.
     pub services_selected_name: Option<String>,
-    // Kernel drivers tab.
-    pub drivers: crate::tabs::drivers::State,
 
     /// Pending cross-tab navigation ("Go to details" with exact identity).
     pub pending_details_focus: Option<PendingDetailsFocus>,
@@ -1210,11 +1203,6 @@ impl TaskManApp {
         let services_sort =
             restored_sort(&settings, "services", &crate::tabs::services::COLUMN_IDS)
                 .unwrap_or_else(|| crate::widgets::tablekit::SortState::new(0, true));
-        let drivers = crate::tabs::drivers::State::new(restored_sort(
-            &settings,
-            "drivers",
-            &crate::tabs::drivers::COLUMN_IDS,
-        ));
         // The id list is the page's own, in LOGICAL order — a hardcoded copy
         // silently stops persisting the sort of every column added after it.
         let users_sort = restored_sort(&settings, "users", &crate::tabs::users::column_ids())
@@ -1318,7 +1306,6 @@ impl TaskManApp {
             active_dump,
             pending_dump_pick: None,
             services_selected_name: None,
-            drivers,
             pending_details_focus: None,
             scroll_to_pid: None,
             engine_started: false,
@@ -1957,24 +1944,19 @@ impl TaskManApp {
         *tm_core::sync::lock(&self.shared.startup_error) = None;
         *tm_core::sync::lock(&self.shared.sessions_cache) = None;
         *tm_core::sync::lock(&self.shared.sessions_error) = None;
-        // The Drivers tab runs its own SCM + SystemModuleInformation query
-        // instead of reading one of the caches above, so it has to be asked
-        // itself — otherwise F5 and "Refresh now (F5)" leave its list alone.
-        self.drivers.request_refresh();
         // Display caches rebuild on the next snapshot/tick generation.
         self.processes_state.invalidate();
         self.details_state.invalidate();
     }
 
-    /// Switch the UI language. The service and driver lists hold translated
-    /// startup types, so both are read again.
+    /// Switch the UI language. The service list holds translated
+    /// startup types, so it is read again.
     pub fn apply_language(&mut self, ctx: &egui::Context, lang: i18n::Lang) {
         i18n::set_lang(lang);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(
             i18n::tr(K::WindowTitle).to_string(),
         ));
         *tm_core::sync::lock(&self.shared.services_cache) = None;
-        self.drivers.request_refresh();
     }
 
     /// Queue a debounced autosave honoring the master switch.
@@ -2475,7 +2457,6 @@ fn tab_from_cli(name: &str) -> Option<Tab> {
         "users" | "benutzer" => Some(Tab::Users),
         "details" => Some(Tab::Details),
         "services" | "dienste" => Some(Tab::Services),
-        "drivers" | "treiber" => Some(Tab::Drivers),
         _ => None,
     }
 }
@@ -2687,7 +2668,6 @@ impl eframe::App for TaskManApp {
                     Tab::Users => crate::tabs::users::show(self, ui),
                     Tab::Details => crate::tabs::details::show(self, ui),
                     Tab::Services => crate::tabs::services::show(self, ui),
-                    Tab::Drivers => crate::tabs::drivers::show(self, ui),
                 }
                 // Keep the content target alive while the first sample loads
                 // or a page has no rows yet.
@@ -3060,7 +3040,6 @@ impl TaskManApp {
                     crate::widgets::tablekit::stable_key(&self.perf_selected_key),
                 );
             }
-            Tab::Drivers => self.drivers.scroll_to_selection(ctx),
         }
     }
 
@@ -3203,7 +3182,6 @@ impl TaskManApp {
                     crate::widgets::tablekit::stable_key(&name),
                 );
             }
-            Tab::Drivers => self.drivers.commit_search(ctx, &q),
         }
     }
 

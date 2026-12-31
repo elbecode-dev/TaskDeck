@@ -1087,8 +1087,8 @@ keys! {
     ],
     HistoryCleared => ["Auslastungsverlauf gelöscht", "Usage history deleted"],
     HistoryLocalNote => [
-        "Lokaler Verlauf, der nur während der Ausführung von Taskman erfasst wird; der Windows-SRUM-Verlauf wird nicht importiert.",
-        "Local history collected only while Taskman is running; Windows SRUM history is not imported."
+        "Lokaler Verlauf: Er wird nur erfasst, während TRusty Task Man läuft.",
+        "Local history: collected only while TRusty Task Man is running."
     ],
 
     // ------------------------------------------------ performance tab

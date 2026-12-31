@@ -3996,7 +3996,7 @@ mod tests {
     /// reached by keyboard.
     #[test]
     fn tab_walks_from_the_header_commands_through_page_controls_to_the_table() {
-        let tab = crate::app::Tab::Drivers;
+        let tab = crate::app::Tab::Services;
         let ctx = egui::Context::default();
         let header = egui::Id::unique(("tm-header-focus", tab.key()));
         let first_command = egui::Id::unique("tm-first-toolbar-button");
@@ -5861,7 +5861,7 @@ mod tests {
         }
         items.push(Item::Settings);
 
-        assert_eq!(items.len(), 10);
+        assert_eq!(items.len(), crate::app::Tab::ALL.len() + 2);
 
         // ArrowDown steps strictly forward by 1 until Settings boundary
         for i in 0..items.len() {

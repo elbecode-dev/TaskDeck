@@ -257,7 +257,7 @@ pub const LIGHT: Palette = Palette {
     sidebar_bg: Color32::from_rgb(0xe9, 0xe9, 0xe9),
     text: Color32::from_rgb(0x1a, 0x1a, 0x1a),
     text_dim: Color32::from_rgb(0x5f, 0x5f, 0x5f),
-    accent: Color32::from_rgb(0x00, 0x78, 0xd4),
+    accent: Color32::from_rgb(0x00, 0x6b, 0xbd),
     accent_text: Color32::WHITE,
     cpu_graph: Color32::from_rgb(0x00, 0x78, 0xd4),
     memory_graph: Color32::from_rgb(0x74, 0x4d, 0xa9),
@@ -275,7 +275,7 @@ pub const LIGHT: Palette = Palette {
     heat_high: Color32::from_rgb(0x8a, 0xba, 0xea),
     heat_sep: Color32::from_rgb(0xc8, 0xc8, 0xc8),
     ok_green: Color32::from_rgb(0x0f, 0x7b, 0x0f),
-    warn_orange: Color32::from_rgb(0xb4, 0x6b, 0x00),
+    warn_orange: Color32::from_rgb(0x98, 0x5a, 0x00),
 };
 
 /// Inner margin of framed text fields. egui would derive it from the button
