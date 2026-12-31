@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-31
+
 ### New
 
 - **Color themes:** Settings → Appearance offers Aurora (the look so far), Ocean, Forest, Amber and Rose, each in dark and light. On KDE Plasma, Desktop follows the accent color set there.
