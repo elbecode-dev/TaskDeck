@@ -2218,3 +2218,21 @@ The window itself is now treated as a thing that can fail, not as a given:
   MSIX startup tasks, live kernel dump, AccessKit accessibility pass,
   production code signing, and disposable-VM service ACL/recovery validation
   — see `known-debt.md` and `core-service.md`.
+
+## Chart motion and Processes text (unreleased)
+
+- Rolling charts glide between samples: `chart::glide_lag_ms` derives the offset
+  from the newest stamp, the wall clock and the CONFIGURED interval (no
+  per-frame state; a measured interval made curves jump on the engine's early
+  warm-up samples). Card sparklines use the same `TimeAxis`. Motion runs at
+  about 30 fps (`MOTION_FRAME`).
+  `TimeAxis::gliding` shifts the geometry right by it. Callers fetch
+  `glide_lead_s` of extra history so the left edge stays covered. Repaints are
+  requested only while a gliding chart is drawn.
+- Curve smoothing happens at paint time (`smoothed`), not in `ChartGeometry`;
+  tests of the geometry still see one point per sample.
+- All list pages share 15 px row text and 26/36 px rows (`tablekit`).
+- Linux sampling cost is dominated by `smaps_rollup`. Walks are now bounded to
+  8 ms per tick, repeat after a 4 MiB (or 5 %) resident change or 20 s+, and
+  `cached_private_ws` moves the cached figure with the resident size meanwhile.
+- On Plasma, `tm-ui/src/fonts.rs` takes the UI family from `kdeglobals`.

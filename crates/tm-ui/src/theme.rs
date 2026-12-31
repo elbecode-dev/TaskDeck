@@ -355,9 +355,9 @@ pub fn install_visuals(ctx: &egui::Context) {
             // Without this, egui's defaults (13.0/18.0) leak into every
             // dialog, menu and label next to 13 px chrome.
             style.text_styles = [
-                (egui::TextStyle::Small, font_small(11.0)),
-                (egui::TextStyle::Body, FontId::proportional(13.0)),
-                (egui::TextStyle::Button, FontId::proportional(13.0)),
+                (egui::TextStyle::Small, font_small(12.0)),
+                (egui::TextStyle::Body, FontId::proportional(14.0)),
+                (egui::TextStyle::Button, FontId::proportional(14.0)),
                 (egui::TextStyle::Heading, font_semibold(15.5)),
                 (egui::TextStyle::Monospace, FontId::monospace(12.0)),
             ]
@@ -956,7 +956,7 @@ mod tests {
                 style.text_styles[&egui::TextStyle::Heading],
                 font_semibold(15.5)
             );
-            assert_eq!(style.text_styles[&egui::TextStyle::Small], font_small(11.0));
+            assert_eq!(style.text_styles[&egui::TextStyle::Small], font_small(12.0));
             // egui changes these defaults between releases; the look must not follow.
             assert_eq!(style.spacing.interact_size, egui::vec2(40.0, 18.0));
             assert_eq!(

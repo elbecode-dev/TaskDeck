@@ -93,6 +93,9 @@ pub fn visible_window<T>(items: &[T], seconds: u32, stamp: impl Fn(&T) -> u64) -
 pub struct TimeAxis<'a> {
     pub stamps: &'a [u64],
     pub window_ms: u64,
+    /// How far the curves still sit to the right of their resting place, in
+    /// milliseconds. See [`glide_lag_ms`]; zero draws the axis at rest.
+    pub lag_ms: u64,
 }
 
 impl<'a> TimeAxis<'a> {
@@ -100,7 +103,15 @@ impl<'a> TimeAxis<'a> {
         Self {
             stamps,
             window_ms: u64::from(window_s) * 1_000,
+            lag_ms: 0,
         }
+    }
+
+    /// Let the curves scroll continuously between two samples instead of
+    /// stepping once per sample.
+    pub fn gliding(mut self, lag_ms: u64) -> Self {
+        self.lag_ms = lag_ms;
+        self
     }
 
     /// `(left edge instant, axis width)`, or `None` for an axis with nothing
@@ -110,6 +121,140 @@ impl<'a> TimeAxis<'a> {
         let window = self.window_ms.max(1);
         Some((end.saturating_sub(window), window))
     }
+}
+
+// ----------------------------------------------------------------- motion
+
+/// Extra delay on top of one sampling interval. A sample is published a little
+/// after its stamp, and a busy tick later still; without this slack the curve
+/// would come to rest and then jump by that much.
+const GLIDE_MARGIN_MS: u64 = 300;
+
+/// Frame spacing while something is moving. egui takes one predicted frame
+/// (about 16 ms) off a delayed repaint, so this draws about 30 frames a
+/// second: a curve moves a pixel or two per frame at most, and every further
+/// frame is processor time for nothing visible.
+const MOTION_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Wall clock in the unit of the history stamps.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+/// How far a curve with its newest sample at `newest` still has to scroll at
+/// `now`, when a sample is due every `interval_ms`.
+///
+/// The interval is the CONFIGURED one, never measured from the stamps: the
+/// engine takes early samples at startup and when a page asks for more data,
+/// and a speed that follows those makes every curve jump. With a constant
+/// delay an early sample changes nothing about where the older ones are drawn.
+pub fn glide_lag_ms(newest: Option<u64>, now: u64, interval_ms: u64) -> u64 {
+    let Some(newest) = newest else {
+        return 0;
+    };
+    let delay = interval_ms + GLIDE_MARGIN_MS;
+    delay.saturating_sub(now.saturating_sub(newest))
+}
+
+/// Extra history, in seconds, a gliding chart needs left of its window so the
+/// shifted curve still reaches the left edge.
+pub fn glide_lead_s(interval_ms: u64) -> u32 {
+    ((interval_ms + GLIDE_MARGIN_MS).div_ceil(1_000) + 1) as u32
+}
+
+/// Ask for the next animation frame.
+fn keep_moving(ui: &egui::Ui) {
+    ui.ctx().request_repaint_after(MOTION_FRAME);
+}
+
+#[derive(Clone, Copy)]
+struct Ease {
+    from: f64,
+    to: f64,
+    start: f64,
+    pass: u64,
+}
+
+/// `target`, approached with an ease-out over `seconds` whenever it changes.
+/// A value that was not on screen in the previous pass is shown as it is.
+/// `max_ratio` bounds how far away from the new target the motion may start.
+pub(crate) fn ease_to(
+    ui: &egui::Ui,
+    id: egui::Id,
+    target: f64,
+    seconds: f64,
+    max_ratio: Option<f64>,
+) -> f64 {
+    let id = id.with("ease");
+    let now = ui.input(|input| input.time);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let value_of = |ease: Ease| {
+        let left = (1.0 - (now - ease.start) / seconds).clamp(0.0, 1.0);
+        ease.to + (ease.from - ease.to) * left.powi(3)
+    };
+    let old = ui
+        .ctx()
+        .data(|data| data.get_temp::<Ease>(id))
+        .filter(|ease| pass.saturating_sub(ease.pass) <= 1);
+    let mut ease = match old {
+        Some(ease) if ease.to == target => ease,
+        Some(ease) => {
+            let mut from = value_of(ease);
+            if let Some(ratio) = max_ratio {
+                from = from.clamp(target / ratio, (target * ratio).max(target / ratio));
+            }
+            Ease {
+                from,
+                to: target,
+                start: now,
+                pass,
+            }
+        }
+        None => Ease {
+            from: target,
+            to: target,
+            start: now,
+            pass,
+        },
+    };
+    ease.pass = pass;
+    ui.ctx().data_mut(|data| data.insert_temp(id, ease));
+    if ease.from != ease.to && now - ease.start < seconds {
+        keep_moving(ui);
+    }
+    value_of(ease)
+}
+
+/// Round a measured run into a curve with a flat tangent at every sample, so
+/// it passes through each value and never overshoots one.
+fn smoothed(points: &[Pos2]) -> Vec<Pos2> {
+    let Some(first) = points.first() else {
+        return Vec::new();
+    };
+    let mut out = vec![*first];
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        // One vertex per 3 pt is indistinguishable from a true curve; a flat
+        // or very short segment needs none.
+        let steps = if a.y == b.y {
+            1
+        } else {
+            (((b.x - a.x) / 3.0).ceil() as usize).clamp(1, 16)
+        };
+        let mid = (a.x + b.x) * 0.5;
+        for step in 1..steps {
+            let t = step as f32 / steps as f32;
+            let u = 1.0 - t;
+            let x =
+                u * u * u * a.x + 3.0 * u * u * t * mid + 3.0 * u * t * t * mid + t * t * t * b.x;
+            let y = a.y + (b.y - a.y) * t * t * (3.0 - 2.0 * t);
+            out.push(Pos2::new(x, y));
+        }
+        out.push(b);
+    }
+    out
 }
 
 // ------------------------------------------------------------ series colours
@@ -400,7 +545,7 @@ fn paint_marker(
     x: f32,
     dots: &[(f32, Color32)],
 ) {
-    let x = snap_line(x, ppp);
+    let x = snap_line(x.min(rect.right() - hairline(ppp)), ppp);
     painter.line_segment(
         [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
         Stroke::new(hairline(ppp).max(1.0), pal.text_dim),
@@ -682,6 +827,16 @@ impl<'a> ChartGeometry<'a> {
     /// slice is shorter than the series". Those stay one case on purpose: a
     /// sample past the end of the slice has no instant, so it must not borrow a
     /// coordinate from the time axis.
+    /// Horizontal offset of a gliding axis, in points.
+    fn shift(&self) -> f32 {
+        match (self.axis, self.bounds) {
+            (Some(axis), Some((_, span))) => {
+                self.rect.width() * (axis.lag_ms as f64 / span as f64).min(1.0) as f32
+            }
+            _ => 0.0,
+        }
+    }
+
     fn stamp(&self, i: usize) -> Option<u64> {
         self.axis.and_then(|axis| axis.stamps.get(i).copied())
     }
@@ -693,9 +848,10 @@ impl<'a> ChartGeometry<'a> {
     /// axis opens. Callers must treat that as a break, never as a position.
     fn place(&self, i: usize) -> Option<(XSource, f32)> {
         match (self.stamp(i), self.bounds) {
-            (Some(stamp), Some(bounds)) if placeable_on_axis(bounds, stamp) => {
-                Some((XSource::Axis(stamp), x_on_axis(self.rect, bounds, stamp)))
-            }
+            (Some(stamp), Some(bounds)) if placeable_on_axis(bounds, stamp) => Some((
+                XSource::Axis(stamp),
+                x_on_axis(self.rect, bounds, stamp) + self.shift(),
+            )),
             (Some(_), Some(_)) => None,
             _ => Some((XSource::Even, even_x(self.rect, i, self.len))),
         }
@@ -761,7 +917,7 @@ impl<'a> ChartGeometry<'a> {
     /// timestamp.
     fn x(&self, i: usize) -> f32 {
         match (self.stamp(i), self.bounds) {
-            (Some(stamp), Some(bounds)) => x_on_axis(self.rect, bounds, stamp),
+            (Some(stamp), Some(bounds)) => x_on_axis(self.rect, bounds, stamp) + self.shift(),
             _ => even_x(self.rect, i, self.len),
         }
     }
@@ -930,7 +1086,7 @@ fn trim_overlapped_runs(runs: SeriesPaths) -> SeriesPaths {
 /// tessellator as a degenerate strip.
 fn paint_runs_fill(painter: &egui::Painter, runs: &[Vec<Pos2>], baseline_y: f32, fill: Color32) {
     for run in runs.iter().filter(|run| run.len() >= 2) {
-        fill_area_to_baseline(painter, run, baseline_y, fill);
+        fill_area_to_baseline(painter, &smoothed(run), baseline_y, fill);
     }
 }
 
@@ -970,7 +1126,7 @@ fn paint_runs_line(
                 painter.circle_filled(inside(dot, radius + soft_edge), radius, color);
             }
             points => {
-                let points = points
+                let points = smoothed(points)
                     .iter()
                     .map(|point| inside(point, width * 0.5 + soft_edge))
                     .collect();
@@ -1220,7 +1376,7 @@ pub fn paint_sparkline(
     cell_bg: Color32,
 ) {
     let measured: Vec<_> = samples.iter().copied().map(Some).collect();
-    paint_sparkline_with_gaps(ui, rect, &measured, color, cell_bg);
+    paint_sparkline_with_gaps(ui, rect, &measured, color, cell_bg, None);
 }
 
 pub fn paint_sparkline_with_gaps(
@@ -1229,6 +1385,9 @@ pub fn paint_sparkline_with_gaps(
     samples: &[Option<f64>],
     color: Color32,
     cell_bg: Color32,
+    // The same time axis as the big charts, so a history that is still filling
+    // scrolls in from the right instead of being restretched on every sample.
+    axis: Option<TimeAxis>,
 ) {
     let ppp = ui.ctx().pixels_per_point();
     let rect = snap_rect(rect, ppp);
@@ -1253,7 +1412,12 @@ pub fn paint_sparkline_with_gaps(
     // The same builder as the big charts and the core tiles, with no axis (a
     // sparkline has no timestamps), so a missing or non-finite sample breaks
     // the line here exactly as it does there.
-    let runs = ChartGeometry::new(rect, y_max, None, n).runs(samples);
+    if axis.is_some_and(|axis| axis.lag_ms > 0) {
+        keep_moving(ui);
+    }
+    let id = egui::Id::unique(("sparkline", rect.min.x.to_bits(), rect.min.y.to_bits()));
+    let y_max = ease_to(ui, id, y_max, 0.5, Some(3.0));
+    let runs = ChartGeometry::new(rect, y_max, axis, n).runs(samples);
     paint_runs_fill(&painter, &runs, rect.bottom(), area_fill(color));
     paint_runs_line(&painter, &runs, rect, 1.25, color);
 }
@@ -1302,6 +1466,9 @@ fn core_chart_impl(
     let painter = ui.painter_at(rect).with_clip_rect(rect);
 
     paint_frame(&painter, rect, ppp, &pal, 4, 4, pal.card_bg);
+    if axis.is_some_and(|axis| axis.lag_ms > 0) {
+        keep_moving(ui);
+    }
 
     if response.has_focus() {
         painter.rect_stroke(
@@ -1368,7 +1535,8 @@ fn core_chart_impl(
         .map(|(index, _)| index)
         .or_else(|| {
             hover.map(|pos| {
-                let frac = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+                let frac =
+                    ((pos.x - geometry.shift() - rect.left()) / rect.width()).clamp(0.0, 1.0);
                 let under = match (bounds, axis) {
                     (Some((t0, span)), Some(a)) => nearest_sample(a.stamps, t0, span, frac),
                     _ => ((frac * (n - 1) as f32).round() as usize).min(n - 1),
@@ -1531,6 +1699,11 @@ pub fn chart_multi_with_bg(
     let painter = ui.painter_at(rect).with_clip_rect(rect);
 
     paint_frame(&painter, rect, ppp, &pal, 6, 4, bg);
+    if axis.is_some_and(|axis| axis.lag_ms > 0) {
+        keep_moving(ui);
+    }
+    // Byte-rate charts rescale with their peak; ease it instead of jumping.
+    let y_max = ease_to(ui, response.id, y_max, 0.5, Some(3.0));
     if response.has_focus() {
         painter.rect_stroke(
             rect.shrink(1.0),
@@ -1634,7 +1807,8 @@ pub fn chart_multi_with_bg(
     if let Some(pos) = hover
         .or_else(|| keyboard_idx.map(|idx| Pos2::new(readout_geometry.x(idx), rect.top() + 20.0)))
     {
-        let frac = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+        let frac =
+            ((pos.x - readout_geometry.shift() - rect.left()) / rect.width()).clamp(0.0, 1.0);
         // Time-proportional x: map the pointer TIME back to the nearest
         // sample — even-spacing math skips across sampling gaps. The pick is
         // resolved through the geometry, so the readout can never name a sample
@@ -1698,6 +1872,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_glide_starts_one_step_back_and_comes_to_rest() {
+        let delay = 1_000 + GLIDE_MARGIN_MS;
+        assert_eq!(glide_lag_ms(Some(3_000), 3_000, 1_000), delay);
+        assert_eq!(glide_lag_ms(Some(3_000), 3_500, 1_000), delay - 500);
+        // Sampling stopped (paused): nothing keeps moving.
+        assert_eq!(glide_lag_ms(Some(3_000), 60_000, 1_000), 0);
+        // A wall clock behind the stamp must not push the curve further.
+        assert_eq!(glide_lag_ms(Some(3_000), 0, 1_000), delay);
+        assert_eq!(glide_lag_ms(None, 5_000, 1_000), 0);
+    }
+
+    /// Regression: the engine's early samples at startup changed the glide
+    /// speed, so every curve jumped. An older sample must not move when an
+    /// early one arrives.
+    #[test]
+    fn an_early_sample_does_not_move_the_older_ones() {
+        // Position of the sample stamped 1000, in ms left of the right edge.
+        let offset = |newest: u64, now: u64| {
+            (newest - 1_000) as i64 - glide_lag_ms(Some(newest), now, 1_000) as i64
+        };
+        assert_eq!(offset(1_000, 1_300), offset(1_300, 1_300));
+    }
+
+    #[test]
+    fn smoothing_passes_through_every_sample_without_overshoot() {
+        let samples = [
+            Pos2::new(0.0, 10.0),
+            Pos2::new(30.0, 90.0),
+            Pos2::new(60.0, 40.0),
+        ];
+        let curve = smoothed(&samples);
+        assert!(samples.iter().all(|sample| curve.contains(sample)));
+        assert!(curve.windows(2).all(|pair| pair[1].x > pair[0].x));
+        assert!(curve.iter().all(|p| (10.0..=90.0).contains(&p.y)));
+    }
+
+    #[test]
     fn missing_samples_split_lines_and_preserve_real_zeroes() {
         assert_eq!(
             measured_runs(&[Some(0.0), Some(2.0), None, Some(4.0), Some(f64::NAN)]),
@@ -1736,6 +1947,7 @@ mod tests {
                                     Some(TimeAxis {
                                         stamps,
                                         window_ms: 60_000,
+                                        lag_ms: 0,
                                     }),
                                     fmt_percent,
                                 )
@@ -2855,6 +3067,7 @@ mod tests {
                     &measured,
                     Color32::BLUE,
                     Color32::BLACK,
+                    None,
                 );
             },
         );

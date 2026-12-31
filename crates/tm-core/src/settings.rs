@@ -361,7 +361,7 @@ impl Default for Settings {
             col_order: BTreeMap::new(),
             table_sort: BTreeMap::new(),
             process_rules: BTreeMap::new(),
-            perf_card_width: 252.0,
+            perf_card_width: 300.0,
             cpu_graph_mode: "overall".into(),
             gpu_graph_mode: "overall".into(),
             gpu_multi_engine: true,

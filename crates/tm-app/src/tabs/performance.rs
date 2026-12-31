@@ -10,7 +10,7 @@ use crate::app::{HistoryPoint, TaskManApp};
 use crate::search;
 use crate::theme::{self, Palette};
 use crate::widgets::chart::{
-    MultiSeries, TimeAxis, ValueFmt, chart_multi, core_chart_grouped, fmt_percent,
+    self, MultiSeries, TimeAxis, ValueFmt, chart_multi, core_chart_grouped, fmt_percent,
 };
 use crate::widgets::menu;
 
@@ -159,6 +159,9 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
     }
     let entries = &cache.entries;
     let card_series = &cache.card_series;
+    // The sparklines share the big charts' time axis.
+    let card_stamps = timestamps(window(app));
+    let card_axis = glide_axis(app, &card_stamps);
     if !entries.iter().any(|e| e.key == app.perf_selected_key) {
         app.perf_selected_key = entries
             .first()
@@ -289,6 +292,7 @@ pub fn show(app: &mut TaskManApp, ui: &mut egui::Ui) {
                             e,
                             selected,
                             samples,
+                            card_axis,
                             index,
                             entries.len(),
                             ak,
@@ -414,6 +418,7 @@ fn card_ui(
     e: &ResourceEntry,
     selected: bool,
     samples: &[Option<f64>],
+    axis: TimeAxis,
     index: usize,
     total: usize,
     ak: bool,
@@ -497,7 +502,14 @@ fn card_ui(
     } else {
         pal.card_bg
     };
-    crate::widgets::chart::paint_sparkline_with_gaps(ui, chart_rect, samples, color, cell_bg);
+    crate::widgets::chart::paint_sparkline_with_gaps(
+        ui,
+        chart_rect,
+        samples,
+        color,
+        cell_bg,
+        Some(axis),
+    );
 
     // Text block: title / subtitle / value. Ellipsized — painter text is
     // drawn unclipped, so long adapter names would bleed past the card.
@@ -748,6 +760,14 @@ fn paint_ellipsized(
     }
 }
 
+/// Height of a page's main chart: a share of the visible page, so a tall
+/// window gets a tall graph instead of empty space below the statistics.
+fn hero_height(ui: &egui::Ui, share: f32, min: f32) -> f32 {
+    (ui.clip_rect().height() * share)
+        .clamp(min, min * 2.5)
+        .round()
+}
+
 /// Chart block inset by the page gutter so chart edges align with the
 /// caption text above (the old code drew charts flush-left at avail−64 —
 /// misaligned on BOTH sides).
@@ -798,9 +818,21 @@ fn fmt_byte_rate(v: f64) -> String {
     format::format_rate(v)
 }
 
-/// The time-windowed history slice shared by all pages this frame.
+fn interval_ms(app: &TaskManApp) -> u64 {
+    app.engine.interval().as_millis() as u64
+}
+
+/// The axis every chart of this page scrolls on.
+fn glide_axis<'a>(app: &TaskManApp, stamps: &'a [u64]) -> TimeAxis<'a> {
+    let lag = chart::glide_lag_ms(stamps.last().copied(), chart::now_ms(), interval_ms(app));
+    TimeAxis::new(stamps, app.shared.settings.graph_seconds).gliding(lag)
+}
+
+/// The time-windowed history slice shared by all pages this frame, with the
+/// little extra on the left that a gliding curve needs.
 fn window(app: &TaskManApp) -> &[HistoryPoint] {
-    visible_slice(&app.history, app.shared.settings.graph_seconds)
+    let lead = chart::glide_lead_s(interval_ms(app));
+    visible_slice(&app.history, app.shared.settings.graph_seconds + lead)
 }
 
 /// One sample per window point, `None` where that point carries no measurement
@@ -1426,11 +1458,13 @@ fn memory_composition_bar(ui: &mut egui::Ui, pal: &Palette, mem: &tm_core::model
         ui.add_space(GUTTER);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, bar_h), egui::Sense::hover());
         let mut x = rect.left();
-        for (bytes, _, color) in segments {
-            if bytes == 0 {
+        for (index, (bytes, _, color)) in segments.into_iter().enumerate() {
+            let id = egui::Id::unique(("memory-composition", index));
+            let share = chart::ease_to(ui, id, bytes as f64 / total as f64, 0.6, None);
+            if share <= 0.0 {
                 continue;
             }
-            let w = rect.width() * (bytes as f32 / total as f32);
+            let w = rect.width() * share as f32;
             let seg =
                 egui::Rect::from_min_size(egui::Pos2::new(x, rect.top()), egui::vec2(w, bar_h));
             ui.painter().rect_filled(seg, 0.0, color);
@@ -1648,7 +1682,7 @@ fn cpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
     // of `app` up front so interaction callbacks can take &mut freely.
     let win = window(app);
     let ts = timestamps(win);
-    let axis = TimeAxis::new(&ts, app.shared.settings.graph_seconds);
+    let axis = glide_axis(app, &ts);
     let total_series = cpu_total_series(win);
     let kernel_series = cpu_kernel_series(win);
     // The grid's tile count comes from the newest per-core MEASUREMENT, not
@@ -1812,12 +1846,13 @@ fn cpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
             total_series,
             pal.cpu_graph,
         ));
+        let hero = hero_height(ui, 0.34, 180.0);
         let resp = page_chart(
             ui,
             "cpu-overall-chart",
             "CPU",
             width,
-            180.0,
+            hero,
             &chart_series,
             100.0,
             Some(axis),
@@ -2232,19 +2267,20 @@ fn memory_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
 
     let win = window(app);
     let ts = timestamps(win);
-    let axis = TimeAxis::new(&ts, app.shared.settings.graph_seconds);
+    let axis = glide_axis(app, &ts);
     let width = content_width(ui);
     let used: Vec<Option<f64>> = gap_series(win, |h| {
         // Same predicate as the header: no RAM total reported is no reading,
         // so the plot breaks instead of drawing a flat 0 GiB line.
         (h.mem_total_bytes > 0).then_some(h.mem_used_bytes as f64 / 1024.0 / 1024.0 / 1024.0)
     });
+    let hero = hero_height(ui, 0.3, 180.0);
     let in_use_chart = page_chart(
         ui,
         "memory-in-use-chart",
         i18n::tr(K::StatInUse),
         width,
-        180.0,
+        hero,
         &[MultiSeries::with_gaps(
             i18n::tr(K::StatInUse),
             used,
@@ -2435,15 +2471,16 @@ fn disk_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette, entry: &Res
 
     let win = window(app);
     let ts = timestamps(win);
-    let axis = TimeAxis::new(&ts, app.shared.settings.graph_seconds);
+    let axis = glide_axis(app, &ts);
     let width = content_width(ui);
     let active = disk_activity_series(win, &entry.key);
+    let hero = hero_height(ui, 0.26, 160.0);
     let disk_active_chart = page_chart(
         ui,
         "disk-active-chart",
         i18n::tr(K::StatActiveTime),
         width,
-        160.0,
+        hero,
         &[MultiSeries::with_gaps(
             i18n::tr(K::StatActiveTime),
             active,
@@ -2839,7 +2876,7 @@ fn network_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette, entry: &
 
     let win = window(app);
     let ts = timestamps(win);
-    let axis = TimeAxis::new(&ts, app.shared.settings.graph_seconds);
+    let axis = glide_axis(app, &ts);
     let width = content_width(ui);
 
     let recv = net_series(win, &entry.key, 1);
@@ -2854,12 +2891,13 @@ fn network_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette, entry: &
         &i18n::trf(K::ThroughputWindow, &[&window_text]),
         &format::format_rate(peak),
     );
+    let hero = hero_height(ui, 0.36, 230.0);
     let network_chart = page_chart(
         ui,
         "network-throughput-chart",
         i18n::tr(K::StatReceive),
         width,
-        230.0,
+        hero,
         &[
             MultiSeries::with_gaps(i18n::tr(K::StatReceive), recv, pal.network_graph),
             MultiSeries::with_gaps(i18n::tr(K::StatSend), sent, pal.network_send_graph),
@@ -3151,7 +3189,7 @@ fn gpu_page(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette, entry: &Reso
 
     let win = window(app);
     let ts = timestamps(win);
-    let axis = TimeAxis::new(&ts, app.shared.settings.graph_seconds);
+    let axis = glide_axis(app, &ts);
     let width = content_width(ui);
     let window_text = window_label(app.shared.settings.graph_seconds);
     let engines = gpu_engine_names(win, &gpu.engines, &entry.key);

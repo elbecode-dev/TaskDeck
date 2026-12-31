@@ -201,8 +201,12 @@ struct ProportionalCandidate {
 
 fn load_system_fonts() -> SystemFontCache {
     let mut proportional_candidates: Vec<ProportionalCandidate> = Vec::new();
+    // On Plasma the desktop's own UI font beats Fontconfig's generic
+    // `sans-serif`, which is what every KDE program next to us is using.
     #[cfg(target_os = "linux")]
-    if let Some(face) = fontconfig_match_face("sans-serif") {
+    let ui_family = plasma_ui_family().unwrap_or_else(|| "sans-serif".to_owned());
+    #[cfg(target_os = "linux")]
+    if let Some(face) = fontconfig_match_face(&ui_family) {
         proportional_candidates.push(ProportionalCandidate {
             name: "FontconfigSans",
             sources: vec![face],
@@ -268,7 +272,7 @@ fn load_system_fonts() -> SystemFontCache {
     } else {
         let mut bold_candidates: Vec<(&'static str, Vec<FontSource>)> = Vec::new();
         #[cfg(target_os = "linux")]
-        if let Some(face) = fontconfig_match_face("sans-serif:weight=demibold") {
+        if let Some(face) = fontconfig_match_face(&format!("{ui_family}:weight=demibold")) {
             bold_candidates.push(("FontconfigSemibold", vec![face]));
         }
         bold_candidates.extend([
@@ -540,6 +544,37 @@ fn remove_font_from(fonts: &mut FontDefinitions, family: FontFamily, name: &str)
     }
 }
 
+/// The general UI font chosen in Plasma's system settings, when this is a
+/// Plasma session.
+#[cfg(target_os = "linux")]
+fn plasma_ui_family() -> Option<String> {
+    if !std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|desktop| desktop.split(':').any(|name| name == "KDE"))
+    {
+        return None;
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
+    kdeglobals_font_family(&std::fs::read_to_string(config.join("kdeglobals")).ok()?)
+}
+
+/// Family of `[General] font=Family,size,...` in a `kdeglobals` file.
+#[cfg(target_os = "linux")]
+fn kdeglobals_font_family(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "[General]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .find_map(|line| line.strip_prefix("font="))
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|family| !family.is_empty())
+        .map(str::to_owned)
+}
+
 /// Ask Fontconfig for the user's configured generic family and collection face index.
 #[cfg(target_os = "linux")]
 fn fontconfig_match_face(pattern: &str) -> Option<(String, u32)> {
@@ -649,6 +684,17 @@ fn is_sfnt_face(bytes: &[u8], at: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_plasma_font_family_is_read_from_the_general_section_only() {
+        let text = "[WM]\nfont=Wrong,9\n[General]\nfixed=Hack,10\nfont=Roboto,9,-1,5\n";
+        assert_eq!(kdeglobals_font_family(text).as_deref(), Some("Roboto"));
+        assert_eq!(
+            kdeglobals_font_family("[General]\n[Other]\nfont=X,1\n"),
+            None
+        );
+    }
 
     /// A minimal sfnt header with `tables` directory records.
     fn sfnt(version: &[u8; 4], tables: u16) -> Vec<u8> {

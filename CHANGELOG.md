@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Improved
+
+- **Gliding graphs:** Performance graphs, the sidebar previews and the process I/O graphs scroll continuously between two measurements instead of jumping once per update, and draw rounded curves. Network and disk graphs rescale smoothly, and the memory composition bar slides to its new values. The graphs run one update interval behind, and redrawing them uses more processor time while they are visible.
+- **Larger text:** All lists, menus and dialogs use bigger text, and list rows are taller.
+- **Performance page:** The main graph grows with the window, and the resource cards are wider.
+- **Less processor time:** Linux sampling takes about a third less time, because private memory is re-read less often and follows the resident size in between.
+- **Linux, KDE Plasma:** TRusty Task Man uses the font chosen in Plasma's system settings.
+
 ## 0.1.49 - 2026-12-29
 
 ### Improved

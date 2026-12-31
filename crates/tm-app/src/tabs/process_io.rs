@@ -883,9 +883,16 @@ pub fn show(
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
 
     let seconds = app.shared.settings.graph_seconds;
-    let win = visible_io_slice(&state.history, seconds);
+    let interval_ms =
+        inspector::page_interval(app.shared.settings.update_speed, Duration::from_secs(1))
+            .unwrap_or(Duration::from_secs(1))
+            .as_millis() as u64;
+    let win = visible_io_slice(&state.history, seconds + chart::glide_lead_s(interval_ms));
     let stamps: Vec<u64> = win.iter().map(|s| s.t_ms).collect();
-    let axis = (!stamps.is_empty()).then(|| TimeAxis::new(&stamps, seconds));
+    let axis = (!stamps.is_empty()).then(|| {
+        let lag = chart::glide_lag_ms(stamps.last().copied(), chart::now_ms(), interval_ms);
+        TimeAxis::new(&stamps, seconds).gliding(lag)
+    });
 
     // 1. Read graph (matching disk read theming)
     let read_current = if state.unit_is_rate {
@@ -1459,7 +1466,7 @@ pub fn show(
 const FILE_LIST_ID: &str = "proc_io_files";
 
 /// Height of a file row.
-const FILE_ROW_H: f32 = 24.0;
+const FILE_ROW_H: f32 = 28.0;
 /// Space between a cell's edge and its text, as in the other tables.
 const FILE_CELL_PAD: f32 = 10.0;
 

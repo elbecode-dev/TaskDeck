@@ -64,7 +64,7 @@ pub fn column_ids() -> Vec<&'static str> {
 /// the user turned on, then the numeric block in the user's drag order.
 fn columns(value_order: &[usize], info: &[InfoColumn]) -> Vec<TmColumn> {
     let mut leading = vec![
-        TmColumn::text("name", i18n::tr(K::ColName), 340.0),
+        TmColumn::text("name", i18n::tr(K::ColName), 360.0),
         TmColumn::text("status", i18n::tr(K::ColStatus), 190.0),
     ];
     leading.extend(
@@ -1495,9 +1495,9 @@ fn group_header(
         pal.text_dim,
     );
     let font_size = if row_h <= tablekit::ROW_H_DENSE {
-        14.5
+        16.5
     } else {
-        20.0
+        21.0
     };
     ui.painter().text(
         egui::Pos2::new(rect.left() + 28.0, rect.center().y),
@@ -1569,7 +1569,8 @@ fn row_ui<'a>(
             .hover_pos()
             .is_some_and(|pos| name_rect.contains(pos))
     });
-    let name_truncated = hovering_name && name_clipped(ui, &row.name, name_room);
+    let name_truncated =
+        hovering_name && name_clipped(ui, &row.name, tablekit::FONT_ROW, name_room);
     ui.painter_at(name_rect).text(
         egui::Pos2::new(name_x, rect.center().y),
         egui::Align2::LEFT_CENTER,
@@ -1798,8 +1799,8 @@ const STATUS_GLYPH_W: f32 = 22.0;
 ///
 /// Separated from the row because it costs a text layout: the one consumer is
 /// the row tooltip, so it is only ever asked for the row under the pointer.
-fn name_clipped(ui: &egui::Ui, name: &str, room: f32) -> bool {
-    tablekit::text_width(ui, name, tablekit::FONT_ROW) + 10.0 > room
+fn name_clipped(ui: &egui::Ui, name: &str, font: f32, room: f32) -> bool {
+    tablekit::text_width(ui, name, font) + 10.0 > room
 }
 
 /// Paint the Status cell: glyphs first, then any remaining text after them,

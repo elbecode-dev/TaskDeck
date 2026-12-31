@@ -38,15 +38,15 @@ use crate::theme::Palette;
 
 /// Row height of [`tm_core::settings::RowDensity::Normal`], the airy Win11
 /// spacing.
-pub const ROW_H: f32 = 32.0;
+pub const ROW_H: f32 = 36.0;
 /// Compact row height: the default of every list page, and what the lists in
 /// dialogs always use. Native Task Manager's Details tab packs its rows with no
 /// visible gap.
 ///
-/// 20 px is the floor: [`FONT_ROW`] at 13 px needs a ~17 px line box, and
-/// [`TmTable::icon_side`] derives the icon size from `row_h - 6`, so going
-/// lower starts shrinking the icons rather than the gap.
-pub const ROW_H_DENSE: f32 = 20.0;
+/// [`FONT_ROW`] at 15 px needs a ~20 px line box, and [`TmTable::icon_side`]
+/// derives the icon size from `row_h - 6`, so going much lower starts
+/// shrinking the icons rather than the gap.
+pub const ROW_H_DENSE: f32 = 26.0;
 
 /// Pixel row height for the user's chosen [`tm_core::settings::RowDensity`].
 pub fn row_height(density: tm_core::settings::RowDensity) -> f32 {
@@ -62,9 +62,9 @@ pub const HEADER_H1: f32 = 30.0;
 
 /// Font sizes measured from Win11 TM: header aggregate values are notably
 /// larger than row text, header labels slightly smaller.
-pub const FONT_ROW: f32 = 13.0;
-pub const FONT_HDR_LABEL: f32 = 12.0;
-pub const FONT_AGG: f32 = 17.0;
+pub const FONT_ROW: f32 = 15.0;
+pub const FONT_HDR_LABEL: f32 = 14.0;
+pub const FONT_AGG: f32 = 19.0;
 
 /// Persistent sort state shared by the simpler table tabs. Text columns
 /// start ascending; numeric columns start descending on first click.

@@ -649,8 +649,8 @@ fn row_spacing_switches_on_every_list_page() {
         let name = tab.key();
         let mut harness = Harness::new(tab);
         let compact = row_heights(&harness.settle());
-        assert!(compact.contains(&20.0), "{name}: {compact:?}");
-        assert!(!compact.contains(&32.0), "{name}: {compact:?}");
+        assert!(compact.contains(&26.0), "{name}: {compact:?}");
+        assert!(!compact.contains(&36.0), "{name}: {compact:?}");
 
         assert!(harness.tab_to("\u{2026}"), "{name}: no menu");
         harness.press(Key::Enter);
@@ -664,8 +664,8 @@ fn row_spacing_switches_on_every_list_page() {
         assert_eq!(harness.label(), i18n::tr(i18n::K::RowDensityNormal));
         harness.press(Key::Enter);
         let normal = row_heights(&harness.settle());
-        assert!(normal.contains(&32.0), "{name}: {normal:?}");
-        assert!(!normal.contains(&20.0), "{name}: {normal:?}");
+        assert!(normal.contains(&36.0), "{name}: {normal:?}");
+        assert!(!normal.contains(&26.0), "{name}: {normal:?}");
     }
 }
 

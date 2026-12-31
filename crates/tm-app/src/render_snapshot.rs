@@ -1181,8 +1181,13 @@ mod tests {
                  stroke spans a gap in the data, or the series was split past repair",
                 runs.len()
             );
+            // Curves carry extra vertices between samples, so a run is
+            // measured by the sample intervals it covers.
             assert_eq!(
-                runs.iter().map(Vec::len).sum::<usize>(),
+                runs.iter()
+                    .filter_map(|run| Some((run.first()?, run.last()?)))
+                    .map(|(a, b)| ((b.x - a.x) / interval).round() as usize + 1)
+                    .sum::<usize>(),
                 samples_plotted,
                 "{widget:?}: the painted runs do not hold all {samples_plotted} measured \
                  samples -- a gap swallowed data"

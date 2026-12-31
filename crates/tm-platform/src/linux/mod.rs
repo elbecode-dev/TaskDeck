@@ -233,12 +233,12 @@ const BROKER_REFUSAL_COOLDOWN: std::time::Duration = std::time::Duration::from_s
 
 /// Minimum RSS movement (bytes) that triggers an immediate `smaps_rollup`
 /// rescan before the staggered TTL expires for ordinary processes.
-const PRIVATE_WS_RSS_DELTA_BYTES: u64 = 64 * 1024;
+const PRIVATE_WS_RSS_DELTA_BYTES: u64 = 4 * 1024 * 1024;
 /// Above this RSS (256 MiB), scale the immediate-rescan delta to 5% of RSS so
 /// a growing multi-GB memory tester (`memtester`, `stress-ng`, etc.) does not
 /// force a full multi-million-PTE kernel `smaps_rollup` walk on every tick.
 const PRIVATE_WS_LARGE_PROCESS_BYTES: u64 = 256 * 1024 * 1024;
-const PRIVATE_WS_BASE_TTL_SECS: u64 = 8;
+const PRIVATE_WS_BASE_TTL_SECS: u64 = 20;
 /// Backed-off TTL for a PID whose last `smaps_rollup` read was slow
 /// (`>= PRIVATE_WS_SLOW_READ_THRESHOLD`), keeping the sampler responsive under
 /// heavy `mmap_lock` / memory-bandwidth contention.
@@ -250,7 +250,7 @@ const PRIVATE_WS_SLOW_READ_THRESHOLD: std::time::Duration = std::time::Duration:
 /// Per-tick time budget for local `/proc/<pid>/smaps_rollup` reads. Remaining
 /// stale PIDs keep their clamped cached PWS (or live RSS) and refresh on
 /// subsequent ticks instead of stalling the sampling engine.
-const PRIVATE_WS_TICK_BUDGET: std::time::Duration = std::time::Duration::from_millis(25);
+const PRIVATE_WS_TICK_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
 const STATUS_MEM_BASE_TTL_SECS: u64 = 5;
 const PROC_META_UID_TTL_SECS: u64 = 5;
 const CMDLINE_NONE_RETRY_TTL: std::time::Duration = std::time::Duration::from_secs(5);
@@ -715,8 +715,7 @@ impl SystemCollector for LinuxCollector {
                         .copied()
                         .filter(|c| c.start_ticks == ticks);
                     if self.background {
-                        if let Some(pws) = cached.and_then(|c| c.pws_bytes) {
-                            let clamped = pws.min(rss);
+                        if let Some(clamped) = cached.and_then(|c| cached_private_ws(&c, rss)) {
                             entry.private_working_set_bytes = Some(clamped);
                             entry.mem_bytes = clamped;
                         } else {
@@ -725,16 +724,14 @@ impl SystemCollector for LinuxCollector {
                     } else if let Some(cached) =
                         cached.filter(|c| !private_ws_refresh_needed(c, pid_u, ticks, rss, started))
                     {
-                        if let Some(pws) = cached.pws_bytes {
-                            let clamped = pws.min(rss);
+                        if let Some(clamped) = cached_private_ws(&cached, rss) {
                             entry.private_working_set_bytes = Some(clamped);
                             entry.mem_bytes = clamped;
                         } else {
                             entry.mem_bytes = rss;
                         }
                     } else if smaps_budget_used >= PRIVATE_WS_TICK_BUDGET {
-                        if let Some(pws) = cached.and_then(|c| c.pws_bytes) {
-                            let clamped = pws.min(rss);
+                        if let Some(clamped) = cached.and_then(|c| cached_private_ws(&c, rss)) {
                             entry.private_working_set_bytes = Some(clamped);
                             entry.mem_bytes = clamped;
                         } else {
@@ -767,13 +764,14 @@ impl SystemCollector for LinuxCollector {
                                     PrivateWsEntry {
                                         start_ticks: ticks,
                                         last_rss: rss,
-                                        pws_bytes: cached.and_then(|c| c.pws_bytes),
+                                        pws_bytes: cached.and_then(|c| cached_private_ws(&c, rss)),
                                         sampled_at: started,
                                         slow_read: cached.is_some_and(|c| c.slow_read),
                                     },
                                 );
-                                if let Some(pws) = cached.and_then(|c| c.pws_bytes) {
-                                    let clamped = pws.min(rss);
+                                if let Some(clamped) =
+                                    cached.and_then(|c| cached_private_ws(&c, rss))
+                                {
                                     entry.private_working_set_bytes = Some(clamped);
                                     entry.mem_bytes = clamped;
                                 } else {
@@ -1272,6 +1270,17 @@ fn private_ws_rss_delta_threshold(rss: u64) -> u64 {
 /// mapped page, so resident size stands in for it.
 fn brokered_walk_is_slow(rss: u64) -> bool {
     rss >= PRIVATE_WS_BROKER_SLOW_BYTES
+}
+
+/// The last walked private size, moved along with the resident size since:
+/// what a process allocates or frees between two walks is private memory in all
+/// but rare cases, and `stat` reports it for free every tick.
+fn cached_private_ws(entry: &PrivateWsEntry, rss: u64) -> Option<u64> {
+    let grown = rss.saturating_sub(entry.last_rss);
+    let shrunk = entry.last_rss.saturating_sub(rss);
+    entry
+        .pws_bytes
+        .map(|bytes| bytes.saturating_add(grown).saturating_sub(shrunk).min(rss))
 }
 
 fn private_ws_refresh_needed(
@@ -4533,6 +4542,28 @@ mod tests {
         assert_eq!(processes[1].net_sent_bps, Some(500.0));
         assert_eq!(processes[2].net_recv_bps, None);
         assert_eq!(processes[2].net_sent_bps, None);
+    }
+
+    #[test]
+    fn a_cached_private_size_follows_the_resident_size_between_walks() {
+        const MB: u64 = 1024 * 1024;
+        let entry = PrivateWsEntry {
+            start_ticks: 1,
+            last_rss: 100 * MB,
+            pws_bytes: Some(60 * MB),
+            sampled_at: Instant::now(),
+            slow_read: false,
+        };
+        assert_eq!(cached_private_ws(&entry, 100 * MB), Some(60 * MB));
+        assert_eq!(cached_private_ws(&entry, 103 * MB), Some(63 * MB));
+        assert_eq!(cached_private_ws(&entry, 99 * MB), Some(59 * MB));
+        // Never below zero, never above what is resident.
+        assert_eq!(cached_private_ws(&entry, 10 * MB), Some(0));
+        let never_walked = PrivateWsEntry {
+            pws_bytes: None,
+            ..entry
+        };
+        assert_eq!(cached_private_ws(&never_walked, 100 * MB), None);
     }
 
     #[test]
