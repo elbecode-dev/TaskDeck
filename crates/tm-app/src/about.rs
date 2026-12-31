@@ -13,6 +13,7 @@ const UPSTREAM_URL: &str = "https://github.com/aufkrawall/taskman";
 /// The release of it the fork started from.
 const UPSTREAM_VERSION: &str = "0.1.49";
 const AUTHOR_MAIL: &str = "hallo@elbecode.dev";
+const WEBSITE_URL: &str = "https://www.elbecode.dev";
 /// The author's page, which lists the other public projects.
 const PROFILE_URL: &str = "https://github.com/elbecode-dev";
 const LICENSE_TEXT: &str = include_str!("../../../LICENSE");
@@ -102,6 +103,9 @@ fn contents(app: &mut TaskManApp, ui: &mut egui::Ui, license_id: Id) {
     ui.add_space(8.0);
     let mut license_open = ui.data(|data| data.get_temp(license_id)).unwrap_or(false);
     ui.horizontal(|ui| {
+        if ui.button("Website").on_hover_text(WEBSITE_URL).clicked() {
+            open_url(app, ui, WEBSITE_URL);
+        }
         if ui.button("GitHub").on_hover_text(PROJECT_URL).clicked() {
             open_url(app, ui, PROJECT_URL);
         }

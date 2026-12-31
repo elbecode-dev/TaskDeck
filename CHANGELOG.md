@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **About window:** A Website button leads to elbecode.dev, and the contact address is now hallo@elbecode.dev.
+
 ## 1.2.0 - 2026-12-31
 
 ### New

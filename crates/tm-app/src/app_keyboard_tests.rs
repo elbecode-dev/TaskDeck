@@ -593,6 +593,7 @@ fn about_tabs_through_visible_stops_and_closes_on_escape() {
     ] {
         assert!(stops.iter().any(|stop| stop == i18n::tr(key)), "{stops:?}");
     }
+    assert!(stops.iter().any(|stop| stop == "Website"), "{stops:?}");
     harness.press(Key::Escape);
     assert!(!harness.app.show_about);
 }
