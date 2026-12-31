@@ -10,6 +10,7 @@
 ![Plattform: Linux](https://img.shields.io/badge/Linux-Arch_%7C_Debian_%7C_Fedora_%7C_openSUSE-0f7c93?style=flat-square)
 ![Gemacht mit Rust und egui](https://img.shields.io/badge/Gemacht_mit-Rust_%2B_egui-cf5a22?style=flat-square)
 ![Version 1.1.0](https://img.shields.io/badge/Version-1.1.0-28a745?style=flat-square)
+[![Spendier mir einen Kaffee](https://img.shields.io/badge/Spendier_mir_einen_Kaffee-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/elbecode)
 [![Ein Fork von taskman](https://img.shields.io/badge/Fork_von-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
 
 [**Installieren**](#-installieren) · [**Umschauen**](#-ein-kleiner-rundgang) · [**Was ist neu**](#-was-sich-gegenüber-dem-original-geändert-hat) · [**Ist das sicher?**](#-ein-taskmanager-mit-manieren) · [**Fragen**](#-häufig-gefragt)
@@ -199,10 +200,26 @@ Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/elbecode-
 
 Wie man baut und testet, steht in der [englischen Fassung](README.md#%EF%B8%8F-lend-a-hand).
 
+## ☕ Sprit für Pulsi
+
+TaskDeck ist kostenlos und bleibt es. Keine Bezahlversion, keine gesperrten Knöpfe, kein „Jetzt upgraden, um diesen Prozess zu beenden“.
+
+Aber falls es dir schon einmal geholfen hat, den Speicherfresser zu erwischen, kannst du mir einen Kaffee ausgeben. Er wird fast verlustfrei in Abende voller Fehlersuche umgewandelt.
+
+<div align="center">
+
+<a href="https://buymeacoffee.com/elbecode"><img src="docs/art/coffee-qr.webp" width="240" alt="QR-Code zu buymeacoffee.com/elbecode, in der Mitte eine zwinkernde Kaffeetasse"></a>
+
+**[☕ buymeacoffee.com/elbecode](https://buymeacoffee.com/elbecode)**
+
+<sub>Scannen oder anklicken. Danke! 💜 (Dieser Kaffee landet bei TaskDeck. Die Links für das Original stehen gleich darunter.)</sub>
+
+</div>
+
 ## 💜 Danke
 
 - **[aufkrawall](https://github.com/aufkrawall)** hat [taskman](https://github.com/aufkrawall/taskman) geschrieben, das Fundament für alles hier, und den Fork [egui-clearcpu](https://github.com/aufkrawall/egui-clearcpu), der es so gestochen scharf zeichnet. Wenn dir TaskDeck Freude macht, unterstütze doch diese Arbeit: [GitHub Sponsors](https://github.com/sponsors/aufkrawall) · [Ko-fi](https://ko-fi.com/aufkrawall) · [Buy Me a Coffee](https://buymeacoffee.com/aufkrawall)
-- **TaskDeck** wird weiterentwickelt von **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), mit Hilfe von Claude. Kontakt: [christiangit@icloud.com](mailto:christiangit@icloud.com)
+- **TaskDeck** wird weiterentwickelt von **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), mit Hilfe von Claude. Kontakt: [christiangit@icloud.com](mailto:christiangit@icloud.com) · [Spendier mir einen Kaffee](https://buymeacoffee.com/elbecode)
 
 <div align="center">
 

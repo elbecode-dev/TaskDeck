@@ -10,6 +10,7 @@
 ![Platform: Linux](https://img.shields.io/badge/Linux-Arch_%7C_Debian_%7C_Fedora_%7C_openSUSE-0f7c93?style=flat-square)
 ![Made with Rust and egui](https://img.shields.io/badge/Made_with-Rust_%2B_egui-cf5a22?style=flat-square)
 ![Version 1.1.0](https://img.shields.io/badge/Version-1.1.0-28a745?style=flat-square)
+[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/elbecode)
 [![A fork of taskman](https://img.shields.io/badge/Fork_of-aufkrawall%2Ftaskman-555555?style=flat-square)](https://github.com/aufkrawall/taskman)
 
 [**Install**](#-install) · [**Look around**](#-a-little-house-tour) · [**What's new**](#-what-changed-compared-to-the-original) · [**Is it safe?**](#-a-task-manager-with-manners) · [**Questions**](#-frequently-asked)
@@ -221,10 +222,26 @@ python3 build.py --check --host-only     # formatting, clippy, tests, release bu
 
 </details>
 
+## ☕ Fuel for Pulsi
+
+TaskDeck is free and stays free. No paid version, no locked buttons, no "upgrade to end this process".
+
+But if it has ever helped you catch the thing that was eating your memory, you can buy me a coffee. It is converted into evenings of bug hunting with remarkably little loss.
+
+<div align="center">
+
+<a href="https://buymeacoffee.com/elbecode"><img src="docs/art/coffee-qr.webp" width="240" alt="QR code to buymeacoffee.com/elbecode, with a winking coffee mug in the middle"></a>
+
+**[☕ buymeacoffee.com/elbecode](https://buymeacoffee.com/elbecode)**
+
+<sub>Scan it or click it. Thank you! 💜 (This one goes to TaskDeck. The author of the original has links of their own, just below.)</sub>
+
+</div>
+
 ## 💜 Credits
 
 - **[aufkrawall](https://github.com/aufkrawall)** wrote [taskman](https://github.com/aufkrawall/taskman), the foundation of everything here, and the [egui-clearcpu](https://github.com/aufkrawall/egui-clearcpu) fork that renders it so crisply. If TaskDeck makes you happy, consider supporting them: [GitHub Sponsors](https://github.com/sponsors/aufkrawall) · [Ko-fi](https://ko-fi.com/aufkrawall) · [Buy Me a Coffee](https://buymeacoffee.com/aufkrawall)
-- **TaskDeck** is continued by **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), with help from Claude. Contact: [christiangit@icloud.com](mailto:christiangit@icloud.com)
+- **TaskDeck** is continued by **Christian** ([elbecode-dev](https://github.com/elbecode-dev)), with help from Claude. Contact: [christiangit@icloud.com](mailto:christiangit@icloud.com) · [Buy me a coffee](https://buymeacoffee.com/elbecode)
 
 <div align="center">
 
