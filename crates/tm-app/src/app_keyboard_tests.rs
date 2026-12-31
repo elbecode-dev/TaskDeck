@@ -569,15 +569,47 @@ fn settings_tabs_through_visible_stops() {
 
 /// The license opens in place, without a mouse.
 #[test]
-fn settings_show_the_license_from_the_keyboard() {
+fn about_shows_the_license_from_the_keyboard() {
     let mut harness = Harness::new(Tab::Processes);
-    harness.app.show_settings = true;
+    harness.app.show_about = true;
     harness.settle();
     assert!(harness.tab_to(i18n::tr(i18n::K::AboutShowLicense)));
     harness.press(Key::Space);
-    let open = egui::Id::unique("settings-license-open");
+    let open = egui::Id::unique("about-license-open");
     assert_eq!(harness.ctx.data(|data| data.get_temp(open)), Some(true));
-    assert!(harness.app.show_settings);
+    assert!(harness.app.show_about);
+}
+
+#[test]
+fn about_tabs_through_visible_stops_and_closes_on_escape() {
+    let mut harness = Harness::new(Tab::Processes);
+    harness.app.show_about = true;
+    harness.settle();
+    let stops = harness.walk("about", Modifiers::NONE);
+    for key in [
+        i18n::K::AboutProjects,
+        i18n::K::AboutOriginal,
+        i18n::K::Close,
+    ] {
+        assert!(stops.iter().any(|stop| stop == i18n::tr(key)), "{stops:?}");
+    }
+    harness.press(Key::Escape);
+    assert!(!harness.app.show_about);
+}
+
+/// "About" sits between the last page and the settings in the arrow-key list.
+#[test]
+fn the_arrow_keys_reach_about_and_open_it() {
+    let mut harness = Harness::new(Tab::Processes);
+    assert!(harness.tab_to(i18n::tr(i18n::K::Settings)));
+    harness.press(Key::ArrowUp);
+    assert_eq!(harness.label(), i18n::tr(i18n::K::AboutHeading));
+    harness.press(Key::ArrowDown);
+    assert_eq!(harness.label(), i18n::tr(i18n::K::Settings));
+    harness.press(Key::ArrowUp);
+    harness.press(Key::Enter);
+    assert!(harness.app.show_about);
+    assert!(!harness.app.show_settings);
 }
 
 /// Regression: Tab from a list page's table asked for the search box behind the

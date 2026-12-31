@@ -1426,8 +1426,21 @@ keys! {
     ],
     HelpToggleHelp => ["Diese Hilfe ein- oder ausblenden", "Show or hide this help"],
 
-    // ------------------------------------------------ about (settings)
+    ColorThemeLabel => ["Farbthema", "Color theme"],
+    ColorAurora => ["Aurora", "Aurora"],
+    ColorOcean => ["Ozean", "Ocean"],
+    ColorForest => ["Wald", "Forest"],
+    ColorAmber => ["Bernstein", "Amber"],
+    ColorRose => ["Rose", "Rose"],
+    ColorDesktop => ["Desktop", "Desktop"],
+
+    // ------------------------------------------------ about dialog
     AboutHeading => ["Über", "About"],
+    AboutTagline => [
+        "Dein Rechner treibt irgendwas. Finden wir raus, was.",
+        "Your computer is up to something. Let's find out what."
+    ],
+    AboutProjects => ["Meine anderen Projekte", "My other projects"],
     AboutVersion => ["Version {}", "Version {}"],
     AboutLicense => ["MIT-Lizenz", "MIT License"],
     AboutForkOf => [

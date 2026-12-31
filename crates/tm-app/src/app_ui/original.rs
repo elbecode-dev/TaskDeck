@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke};
 use tm_core::i18n::{self, K};
-use tm_core::settings::{Settings, TextSmoothing, ThemeMode};
+use tm_core::settings::{ColorTheme, Settings, TextSmoothing, ThemeMode};
 #[cfg(target_os = "windows")]
 use tm_core::settings::{TaskbarColorMode, TaskbarNetUnit};
 use tm_platform::actions::Capabilities;
@@ -828,7 +828,7 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
                         });
                     } else if target >= crate::app::Tab::ALL.len() as isize {
                         ui.ctx().memory_mut(|memory| {
-                            memory.request_focus(egui::Id::unique("tm-sidebar-settings"));
+                            memory.request_focus(crate::about::item_id());
                             memory.move_focus(egui::FocusDirection::None);
                         });
                         ui.input_mut(|input| {
@@ -888,10 +888,8 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
                 let up = ui
                     .input(|input| input.key_pressed(egui::Key::ArrowUp) && !input.modifiers.any());
                 if up {
-                    let last_tab = crate::app::Tab::ALL[crate::app::Tab::ALL.len() - 1];
-                    app.tab = last_tab;
                     ui.ctx().memory_mut(|memory| {
-                        memory.request_focus(egui::Id::unique(("tm-sidebar-tab", last_tab.key())));
+                        memory.request_focus(crate::about::item_id());
                         memory.move_focus(egui::FocusDirection::None);
                     });
                     ui.input_mut(|input| input.consume_key(Default::default(), egui::Key::ArrowUp));
@@ -985,12 +983,13 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
                 }
             }
 
-            let room = ui.available_height() - 36.0;
+            let room = ui.available_height() - 72.0;
             let used = ui.cursor().top();
             if !collapsed {
                 crate::chrome::device_meters(ui, app, pal, room);
             }
             ui.add_space((room - (ui.cursor().top() - used)).max(0.0));
+            crate::about::sidebar_item(app, ui, pal);
             let resp = nav_item(
                 ui,
                 pal,
@@ -1038,7 +1037,7 @@ pub fn sidebar(app: &mut TaskManApp, ui_root: &mut egui::Ui, pal: &Palette) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn nav_item(
+pub(crate) fn nav_item(
     ui: &mut egui::Ui,
     pal: &Palette,
     id: egui::Id,
@@ -1071,7 +1070,12 @@ fn nav_item(
         .iter()
         .find(|tab| tab.icon() == icon)
         .map_or(pal.text_dim, |tab| {
-            crate::chrome::tab_color(*tab, ui.visuals().dark_mode)
+            // The first page wears the color theme; the others tell the
+            // pages apart.
+            match tab {
+                crate::app::Tab::Processes => pal.accent,
+                _ => crate::chrome::tab_color(*tab, ui.visuals().dark_mode),
+            }
         });
     if selected {
         crate::chrome::selection_pill(painter, rect, 10.0, pal);
@@ -1680,6 +1684,8 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
         .data(|d| d.get_temp::<Option<egui::Id>>(restore_id))
         .is_none();
     if first_frame {
+        // The desktop's accent may have changed since the program started.
+        theme::set_desktop_accent(tm_platform::desktop_accent::accent());
         // Remember what held focus before the dialog took over, so closing
         // can hand it back.
         let captured = capture_focus(ctx);
@@ -1726,6 +1732,8 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
             if first_frame && let Some(anchor) = anchor.filter(|resp| resp.enabled()) {
                 anchor.request_focus();
             }
+            ui.add_space(6.0);
+            color_theme_row(app, ui);
             ui.add_space(6.0);
             crate::rename::settings_row(app, ui);
 
@@ -2518,9 +2526,6 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
             }
 
             ui.add_space(14.0);
-            about_section(app, ui, _pal);
-
-            ui.add_space(14.0);
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button(i18n::tr(K::ResetColWidths)).clicked() {
@@ -2540,6 +2545,7 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
                         app.shared
                             .toast(i18n::trf(K::ErrMsg, &[&error.to_string()]));
                     }
+                    theme::set_color_theme(defaults.color_theme);
                     apply_theme(ctx, defaults.theme);
                     theme::set_text_smoothing(defaults.text_smoothing);
                     theme::refresh_text_rendering(ctx);
@@ -2590,13 +2596,75 @@ pub fn settings_dialog(app: &mut TaskManApp, ctx: &egui::Context, _pal: &theme::
     }
 }
 
-const PROJECT_URL: &str = "https://github.com/elbecode-dev/TaskDeck";
-/// The project TaskDeck is a fork of.
-const UPSTREAM_URL: &str = "https://github.com/aufkrawall/taskman";
-/// The release of it the fork started from.
-const UPSTREAM_VERSION: &str = "0.1.49";
-const AUTHOR_MAIL: &str = "christiangit@icloud.com";
-const LICENSE_TEXT: &str = include_str!("../../../../LICENSE");
+/// The colour themes, each shown in its own colours.
+fn color_theme_row(app: &mut TaskManApp, ui: &mut egui::Ui) {
+    let pal = theme::palette(ui);
+    let desktop = theme::desktop_accent();
+    let dark = ui.visuals().dark_mode;
+    ui.label(i18n::tr(K::ColorThemeLabel));
+    ui.horizontal_wrapped(|ui| {
+        for (color_theme, key) in [
+            (ColorTheme::Aurora, K::ColorAurora),
+            (ColorTheme::Ocean, K::ColorOcean),
+            (ColorTheme::Forest, K::ColorForest),
+            (ColorTheme::Amber, K::ColorAmber),
+            (ColorTheme::Rose, K::ColorRose),
+            (ColorTheme::Desktop, K::ColorDesktop),
+        ] {
+            // Only offered where the desktop names a colour, or to show that
+            // it is the stored choice.
+            let selected = app.shared.settings.color_theme == color_theme;
+            if color_theme == ColorTheme::Desktop && desktop.is_none() && !selected {
+                continue;
+            }
+            let shown = theme::themed(dark, color_theme, desktop);
+            if theme_chip(ui, &pal, &shown, i18n::tr(key), selected).clicked() {
+                app.shared.settings.color_theme = color_theme;
+                theme::set_color_theme(color_theme);
+                ui.ctx().request_repaint();
+                app.save_settings();
+            }
+        }
+    });
+}
+
+/// One colour theme to click: a dot in its two colours and its name.
+fn theme_chip(
+    ui: &mut egui::Ui,
+    pal: &Palette,
+    shown: &Palette,
+    name: &str,
+    selected: bool,
+) -> egui::Response {
+    let font = egui::FontId::proportional(12.5);
+    let galley = ui.painter().layout_no_wrap(name.to_owned(), font, pal.text);
+    let size = egui::vec2(galley.size().x + 36.0, 28.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, name));
+    let fill = if selected {
+        shown.accent.gamma_multiply(0.20)
+    } else if response.hovered() {
+        pal.text.gamma_multiply(0.07)
+    } else {
+        Color32::TRANSPARENT
+    };
+    let stroke = if response.has_focus() {
+        Stroke::new(2.0, pal.accent)
+    } else if selected {
+        Stroke::new(1.5, shown.accent)
+    } else {
+        Stroke::new(1.0, pal.stroke)
+    };
+    let painter = ui.painter();
+    painter.rect(rect, 14.0, fill, stroke, egui::StrokeKind::Inside);
+    let dot = egui::pos2(rect.left() + 15.0, rect.center().y);
+    painter.circle_filled(dot, 7.0, shown.accent);
+    painter.circle_filled(dot + egui::vec2(3.0, 3.0), 3.5, shown.accent_alt);
+    let at = egui::pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0);
+    painter.galley(at, galley, pal.text);
+    response
+}
 
 /// The drives the taskbar's menu offers, and whether each is connected. One that
 /// was selected and then unplugged stays listed: how else to deselect it?
@@ -2613,65 +2681,6 @@ fn taskbar_drive_choices(
         .map(|volume| (volume.mount.clone(), true))
         .chain(missing.map(|mount| (mount.clone(), false)))
         .collect()
-}
-
-/// Name, version and license at the end of the settings.
-fn about_section(app: &mut TaskManApp, ui: &mut egui::Ui, pal: &Palette) {
-    let small = |text: &str| egui::RichText::new(text).size(11.5).color(pal.text_dim);
-    ui.heading(i18n::tr(K::AboutHeading));
-    ui.label(tm_core::app_name());
-    let version = i18n::trf(K::AboutVersion, &[env!("CARGO_PKG_VERSION")]);
-    ui.label(small(&version));
-    ui.label(small(&i18n::trf(K::AboutForkOf, &[UPSTREAM_VERSION])));
-    ui.label(small(i18n::tr(K::AboutMadeBy)));
-    ui.label(small(AUTHOR_MAIL));
-    ui.label(small(&format!(
-        "© 2026 aufkrawall, Christian (elbecode-dev) · {}",
-        i18n::tr(K::AboutLicense)
-    )));
-    ui.label(small(i18n::tr(K::AboutComponents)));
-    let id = egui::Id::unique("settings-license-open");
-    let mut open = ui.data(|data| data.get_temp(id)).unwrap_or(false);
-    let mut opened = false;
-    ui.horizontal(|ui| {
-        if ui
-            .add(egui::Button::new(i18n::tr(K::AboutShowLicense)).selected(open))
-            .clicked()
-        {
-            open = !open;
-            opened = open;
-            ui.data_mut(|data| data.insert_temp(id, open));
-        }
-        if ui.button("GitHub").on_hover_text(PROJECT_URL).clicked() {
-            let actions = app.actions.clone();
-            app.run_shell_action(ui.ctx(), move || actions.open_url(PROJECT_URL));
-        }
-        if ui
-            .button(i18n::tr(K::AboutOriginal))
-            .on_hover_text(UPSTREAM_URL)
-            .clicked()
-        {
-            let actions = app.actions.clone();
-            app.run_shell_action(ui.ctx(), move || actions.open_url(UPSTREAM_URL));
-        }
-    });
-    if open {
-        let text = ui.label(small(&unwrap_lines(LICENSE_TEXT)));
-        if opened {
-            text.scroll_to_me(None);
-        }
-    }
-}
-
-/// Join the hard-wrapped lines of each paragraph, so that the text wraps at
-/// the width it is shown in.
-fn unwrap_lines(text: &str) -> String {
-    let text = text.replace("\r\n", "\n");
-    let paragraphs = text.trim().split("\n\n");
-    paragraphs
-        .map(|paragraph| paragraph.replace('\n', " "))
-        .collect::<Vec<_>>()
-        .join("\n\n")
 }
 
 /// Confirmation for the Delete-key shortcut and for any termination that

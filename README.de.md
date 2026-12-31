@@ -61,6 +61,18 @@ Nenn es *CyberDeck*, *Kommandobrücke* oder *Günther*. Klick auf den kleinen St
 |:---:|:---:|:---:|
 | <img src="docs/images/en/pencil.webp" width="270" alt="Neben dem Namen erscheint ein Stift"> | <img src="docs/images/de/rename.webp" width="270" alt="Der Dialog zum Umbenennen"> | <img src="docs/images/de/renamed.webp" width="270" alt="In der Seitenleiste steht jetzt CyberDeck"> |
 
+### 🎨 Such dir deine Stimmung aus
+
+Aurora, Ozean, Wald, Bernstein oder Rose, jeweils dunkel und hell. Unter KDE Plasma leiht sich **Desktop** die Akzentfarbe, die du dort schon gewählt hast. Und das neue **Über**-Fenster sitzt direkt in der Seitenleiste, ganz ohne Scrollen durch die Einstellungen.
+
+<div align="center">
+<img src="docs/images/de/colors.webp" width="820" alt="Vier Farbthemen auf der Leistungsseite: Ozean, Bernstein, Rose und ein helles Wald">
+</div>
+
+| Einstellungen → Design | Seitenleiste → Über |
+|:---:|:---:|
+| <img src="docs/images/de/themes.webp" width="380" alt="Die Farbthema-Knöpfe in den Einstellungen"> | <img src="docs/images/de/about.webp" width="380" alt="Das Über-Fenster"> |
+
 ### ☀️ Für Menschen, die die Vorhänge aufmachen
 
 <div align="center">

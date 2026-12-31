@@ -2,10 +2,10 @@
 //! blue heat-map gradient used by the table value cells.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use egui::{self, Color32, CornerRadius, FontFamily, FontId, Visuals};
-use tm_core::settings::TextSmoothing;
+use tm_core::settings::{ColorTheme, TextSmoothing};
 
 /// Semibold UI face (`Segoe UI Variable` `wght: 600` on Win11, bold fallback elsewhere).
 /// How long the pointer rests before a tooltip opens.
@@ -348,9 +348,156 @@ pub const LIGHT: Palette = Palette {
 /// padding, which makes the filter boxes taller than the rows around them.
 pub const FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(4, 2);
 
+/// The chosen accent colours, as an index into [`ColorTheme::ALL`].
+/// Process-global like [`SMOOTHING`].
+static COLOR_THEME: AtomicU8 = AtomicU8::new(0);
+/// The desktop's accent colour as `0x01RRGGBB`; zero when it names none.
+static DESKTOP_ACCENT: AtomicU32 = AtomicU32::new(0);
+
+/// Publish the user's colour theme. [`ensure_visuals`] picks it up.
+pub fn set_color_theme(theme: ColorTheme) {
+    let index = ColorTheme::ALL.iter().position(|t| *t == theme);
+    COLOR_THEME.store(index.unwrap_or(0) as u8, Ordering::Relaxed);
+}
+
+pub fn color_theme() -> ColorTheme {
+    ColorTheme::ALL
+        .get(usize::from(COLOR_THEME.load(Ordering::Relaxed)))
+        .copied()
+        .unwrap_or_default()
+}
+
+pub fn set_desktop_accent(rgb: Option<[u8; 3]>) {
+    let packed = rgb.map_or(0, |[r, g, b]| u32::from_be_bytes([1, r, g, b]));
+    DESKTOP_ACCENT.store(packed, Ordering::Relaxed);
+}
+
+pub fn desktop_accent() -> Option<Color32> {
+    let [set, r, g, b] = DESKTOP_ACCENT.load(Ordering::Relaxed).to_be_bytes();
+    (set != 0).then(|| Color32::from_rgb(r, g, b))
+}
+
 /// Active palette derived from egui's dark-mode flag.
 pub fn palette(ui: &egui::Ui) -> Palette {
-    if ui.visuals().dark_mode { DARK } else { LIGHT }
+    current_palette(ui.visuals().dark_mode)
+}
+
+/// The palette of the chosen colour theme in dark or light.
+pub fn current_palette(dark: bool) -> Palette {
+    themed(dark, color_theme(), desktop_accent())
+}
+
+/// [`DARK`] or [`LIGHT`] in the colours of `theme`. Surfaces stay as they are
+/// on dark and take a hint of the accent on light.
+pub fn themed(dark: bool, theme: ColorTheme, desktop: Option<Color32>) -> Palette {
+    let base = if dark { DARK } else { LIGHT };
+    let rgb = |hex: u32| {
+        let [_, r, g, b] = hex.to_be_bytes();
+        Color32::from_rgb(r, g, b)
+    };
+    let pick = |on_dark: (u32, u32), on_light: (u32, u32)| {
+        let (accent, alt) = if dark { on_dark } else { on_light };
+        (rgb(accent), rgb(alt))
+    };
+    let (accent, alt) = match theme {
+        ColorTheme::Aurora => return base,
+        ColorTheme::Ocean => pick((0x22_c3d6, 0x4c_8dff), (0x0a_7489, 0x1a_5fd0)),
+        ColorTheme::Forest => pick((0x3e_cf8e, 0xa8_e05f), (0x0f_7b4a, 0x4d_7c0f)),
+        ColorTheme::Amber => pick((0xf5_a524, 0xff_6b5a), (0x8f_5600, 0xb3_431f)),
+        ColorTheme::Rose => pick((0xff_6fae, 0xb3_7dff), (0xb8_235f, 0x7a_3fc0)),
+        ColorTheme::Desktop => {
+            let Some(color) = desktop else { return base };
+            let accent = legible(color, base.card_bg, dark);
+            let toward = if dark { Color32::WHITE } else { Color32::BLACK };
+            (accent, lerp_rgb(accent, toward, 0.3))
+        }
+    };
+    tinted(base, dark, theme, accent, alt)
+}
+
+/// WCAG contrast of two opaque colours, between 1 and 21.
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let luminance = |color: Color32| {
+        let linear = |byte: u8| {
+            let value = f32::from(byte) / 255.0;
+            if value <= 0.040_45 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// A desktop accent can be any colour: move it away from `surface` until text
+/// and lines in it can be read.
+fn legible(color: Color32, surface: Color32, dark: bool) -> Color32 {
+    let toward = if dark { Color32::WHITE } else { Color32::BLACK };
+    (0..=20u8)
+        .map(|step| lerp_rgb(color, toward, f32::from(step) / 20.0))
+        .find(|candidate| contrast(*candidate, surface) >= 4.7)
+        .unwrap_or(toward)
+}
+
+fn tinted(base: Palette, dark: bool, theme: ColorTheme, accent: Color32, alt: Color32) -> Palette {
+    let mut p = base;
+    p.accent = accent;
+    p.accent_alt = alt;
+    p.cpu_graph = accent;
+    p.cpu_kernel_graph = Color32::from_rgb(0x8d, 0x66, 0xff);
+    if dark {
+        // The lights keep their place and strength, only the colour changes.
+        let glow = |color: Color32, alpha: u8| {
+            let channel = |byte: u8| (f32::from(byte) * 0.62 * f32::from(alpha) / 255.0) as u8;
+            Color32::from_rgba_premultiplied(
+                channel(color.r()),
+                channel(color.g()),
+                channel(color.b()),
+                alpha,
+            )
+        };
+        p.lights[0].color = glow(accent, 102);
+        p.lights[1].color = glow(alt, 84);
+        p.lights[2].color = glow(lerp_rgb(accent, alt, 0.5), 61);
+        p.accent_text = lerp_rgb(accent, Color32::BLACK, 0.86);
+        p.heat_high = lerp_rgb(p.card_bg, accent, 0.45);
+    } else {
+        let tint = |color: Color32, t: f32| lerp_rgb(Color32::WHITE, color, t);
+        p.cpu_kernel_graph = Color32::from_rgb(0x5a, 0x3e, 0xa8);
+        p.backdrop = std::array::from_fn(|i| {
+            let across = (i % 3) as f32 / 2.0;
+            let down = (i / 3) as f32;
+            tint(lerp_rgb(alt, accent, across), 0.22 - 0.03 * down)
+        });
+        p.window_bg = tint(accent, 0.13);
+        p.panel_bg = tint(accent, 0.035);
+        p.sidebar_bg = tint(accent, 0.065);
+        p.card_bg_hover = tint(accent, 0.11);
+        p.card_bg_sunken = tint(accent, 0.08);
+        p.stroke = tint(accent, 0.27);
+        p.chart_grid = tint(accent, 0.16);
+        p.heat_high = tint(accent, 0.45);
+    }
+    // The processor line takes the accent; the graph that already had a
+    // colour like it moves to amber.
+    let amber = if dark {
+        Color32::from_rgb(0xf5, 0xa5, 0x24)
+    } else {
+        Color32::from_rgb(0x98, 0x5a, 0x00)
+    };
+    match theme {
+        ColorTheme::Ocean => p.disk_graph = amber,
+        ColorTheme::Forest => p.network_graph = amber,
+        ColorTheme::Rose => p.memory_graph = amber,
+        _ => {}
+    }
+    if theme == ColorTheme::Ocean && !dark {
+        p.disk_write_graph = Color32::from_rgb(0x74, 0x4d, 0xa9);
+    }
+    p
 }
 
 pub fn apply_startup(ctx: &egui::Context) {
@@ -391,11 +538,15 @@ pub fn ensure_visuals(ctx: &egui::Context) {
         ctx.style_of(egui::Theme::Dark).visuals.dark_mode,
         text_aa_state(egui::Theme::Dark),
         text_aa_state(egui::Theme::Light),
+        [current_palette(true).accent, current_palette(false).accent],
     );
     let applied = ctx.data(|d| {
-        d.get_temp::<(bool, egui::epaint::TextOptions, egui::epaint::TextOptions)>(
-            egui::Id::unique("tm-visuals-dark"),
-        )
+        d.get_temp::<(
+            bool,
+            egui::epaint::TextOptions,
+            egui::epaint::TextOptions,
+            [Color32; 2],
+        )>(egui::Id::unique("tm-visuals-dark"))
     });
     if applied != Some(state) {
         install_visuals(ctx);
@@ -651,13 +802,14 @@ fn env_smoothing() -> Option<TextSmoothing> {
 }
 
 pub fn dark_visuals() -> Visuals {
+    let accent = current_palette(true).accent;
     let mut v = Visuals::dark();
     v.panel_fill = DARK.panel_bg;
     v.extreme_bg_color = DARK.window_bg;
     v.faint_bg_color = Color32::from_rgb(0x1b, 0x23, 0x32);
     v.window_fill = Color32::from_rgb(0x1e, 0x26, 0x36);
-    v.selection.bg_fill = DARK.accent.gamma_multiply(0.35);
-    v.selection.stroke = egui::Stroke::new(1.0, DARK.accent);
+    v.selection.bg_fill = accent.gamma_multiply(0.35);
+    v.selection.stroke = egui::Stroke::new(1.0, accent);
     // Checkbox/radio/slider backgrounds MUST contrast with the window fill
     // (`window_fill`): a same-color fill with no stroke renders the control box
     // invisible until the first hover switches to the `hovered` visuals.
@@ -669,7 +821,7 @@ pub fn dark_visuals() -> Visuals {
     v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x9a, 0xa3, 0xb4));
     v.widgets.hovered.fg_stroke = egui::Stroke::new(1.6, Color32::WHITE);
     v.widgets.active.bg_fill = Color32::from_rgb(0x3a, 0x43, 0x56);
-    v.widgets.active.bg_stroke = egui::Stroke::new(1.0, DARK.accent);
+    v.widgets.active.bg_stroke = egui::Stroke::new(1.0, accent);
     v.widgets.active.fg_stroke = egui::Stroke::new(1.6, Color32::WHITE);
     v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0x25, 0x2d, 0x3c);
     v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x2f, 0x38, 0x49);
@@ -680,27 +832,40 @@ pub fn dark_visuals() -> Visuals {
 }
 
 pub fn light_visuals() -> Visuals {
+    let pal = current_palette(false);
     let mut v = Visuals::light();
-    v.panel_fill = LIGHT.panel_bg;
-    v.extreme_bg_color = LIGHT.window_bg;
+    v.panel_fill = pal.panel_bg;
+    v.extreme_bg_color = pal.window_bg;
     v.faint_bg_color = Color32::from_rgb(0xe8, 0xf0, 0xfd);
     v.window_fill = Color32::WHITE;
-    v.selection.bg_fill = LIGHT.accent.gamma_multiply(0.30);
-    v.selection.stroke = egui::Stroke::new(1.0, LIGHT.accent);
+    v.selection.bg_fill = pal.accent.gamma_multiply(0.30);
+    v.selection.stroke = egui::Stroke::new(1.0, pal.accent);
     // Same treatment as dark mode: visible border + fill for must-fill
     // widgets so checkboxes never blend into the dialog background.
     v.widgets.inactive.bg_fill = Color32::WHITE;
     v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0x7d, 0x93, 0xbd));
     v.widgets.inactive.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0x24, 0x35, 0x5c));
     v.widgets.hovered.bg_fill = Color32::from_rgb(0xe3, 0xee, 0xff);
-    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, LIGHT.accent);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, pal.accent);
     v.widgets.hovered.fg_stroke = egui::Stroke::new(1.6, Color32::from_rgb(0x0e, 0x18, 0x33));
     v.widgets.active.bg_fill = Color32::from_rgb(0xd3, 0xe4, 0xff);
-    v.widgets.active.bg_stroke = egui::Stroke::new(1.0, LIGHT.accent);
+    v.widgets.active.bg_stroke = egui::Stroke::new(1.0, pal.accent);
     v.widgets.active.fg_stroke = egui::Stroke::new(1.6, Color32::BLACK);
     v.widgets.inactive.weak_bg_fill = Color32::from_rgb(0xdd, 0xe8, 0xfb);
     v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xcf, 0xe0, 0xfc);
     v.widgets.active.weak_bg_fill = Color32::from_rgb(0xc0, 0xd6, 0xfb);
+    // The blue surfaces above belong to the default theme.
+    if pal != LIGHT {
+        let tint = |t: f32| lerp_rgb(Color32::WHITE, pal.accent, t);
+        v.faint_bg_color = pal.card_bg_sunken;
+        v.widgets.inactive.bg_stroke.color = lerp_rgb(pal.text_dim, pal.accent, 0.5);
+        v.widgets.noninteractive.bg_stroke.color = pal.stroke;
+        v.widgets.hovered.bg_fill = tint(0.11);
+        v.widgets.active.bg_fill = tint(0.18);
+        v.widgets.inactive.weak_bg_fill = tint(0.12);
+        v.widgets.hovered.weak_bg_fill = tint(0.18);
+        v.widgets.active.weak_bg_fill = tint(0.24);
+    }
     set_widget_corners(&mut v);
     v.override_text_color = Some(LIGHT.text);
     v
@@ -757,10 +922,7 @@ fn lerp_rgb(a: Color32, b: Color32, f: f32) -> Color32 {
 
 /// Palette for a context (outside of any Ui).
 pub fn palette_ctx(ctx: &egui::Context) -> Palette {
-    match ctx.theme() {
-        egui::Theme::Dark => DARK,
-        egui::Theme::Light => LIGHT,
-    }
+    current_palette(ctx.theme() == egui::Theme::Dark)
 }
 
 #[cfg(test)]
@@ -1096,5 +1258,47 @@ mod tests {
                 "{smoothing:?}"
             );
         }
+    }
+
+    #[test]
+    fn every_color_theme_stays_readable_and_keeps_its_series_apart() {
+        let desktops = [
+            None,
+            Some(Color32::from_rgb(0x20, 0x20, 0x30)),
+            Some(Color32::from_rgb(0xff, 0xf0, 0x80)),
+        ];
+        for theme in ColorTheme::ALL {
+            for dark in [true, false] {
+                for desktop in desktops {
+                    let p = themed(dark, theme, desktop);
+                    let name = format!("{theme:?} dark={dark} desktop={desktop:?}");
+                    assert!(
+                        contrast(p.accent, p.card_bg) >= 3.0,
+                        "accent on card: {name}"
+                    );
+                    assert!(
+                        contrast(p.accent_text, p.accent) >= 4.5,
+                        "text on accent: {name}"
+                    );
+                    assert!(contrast(p.text, p.sidebar_bg) >= 7.0, "text: {name}");
+                    // The sidebar shows these side by side.
+                    let series = [p.cpu_graph, p.memory_graph, p.disk_graph, p.network_graph];
+                    for (i, a) in series.iter().enumerate() {
+                        for b in &series[i + 1..] {
+                            assert_ne!(a, b, "two resources in one colour: {name}");
+                        }
+                    }
+                    assert_ne!(p.cpu_graph, p.cpu_kernel_graph, "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_default_theme_is_the_unchanged_palette() {
+        assert_eq!(themed(true, ColorTheme::Aurora, None), DARK);
+        assert_eq!(themed(false, ColorTheme::Aurora, None), LIGHT);
+        // A desktop that names no colour falls back to it.
+        assert_eq!(themed(true, ColorTheme::Desktop, None), DARK);
     }
 }

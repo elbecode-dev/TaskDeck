@@ -14,6 +14,8 @@ pub enum Icon {
     Details,
     Services,
     Settings,
+    /// A small "i" in a circle.
+    Info,
     Cpu,
     Memory,
     Disk,
@@ -126,6 +128,11 @@ pub fn draw(ui: &egui::Ui, icon: Icon, rect: Rect, color: Color32) {
             }
         }
         Icon::Settings => draw(ui, Icon::Services, rect, color),
+        Icon::Info => {
+            painter.circle_stroke(c, 8.0, stroke);
+            line(p(0.0, -0.5), p(0.0, 4.5));
+            painter.circle_filled(p(0.0, -4.0), 1.2, color);
+        }
         Icon::Cpu => {
             // Chip.
             painter.rect_stroke(

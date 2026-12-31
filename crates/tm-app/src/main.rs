@@ -16,6 +16,7 @@
 #[cfg(not(any(feature = "software", feature = "wgpu", feature = "glow")))]
 compile_error!("tm-app requires at least one renderer feature: `software`, `wgpu`, or `glow`");
 
+mod about;
 mod action_executor;
 #[cfg(test)]
 mod alloc_count;

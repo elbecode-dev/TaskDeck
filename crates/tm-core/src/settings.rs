@@ -79,6 +79,31 @@ pub enum ThemeMode {
     Dark,
 }
 
+/// The accent colours of the interface, independent of light and dark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ColorTheme {
+    /// Violet to cyan on dark, blue on light.
+    #[default]
+    Aurora,
+    Ocean,
+    Forest,
+    Amber,
+    Rose,
+    /// The accent colour of the desktop, where it names one.
+    Desktop,
+}
+
+impl ColorTheme {
+    pub const ALL: [Self; 6] = [
+        Self::Aurora,
+        Self::Ocean,
+        Self::Forest,
+        Self::Amber,
+        Self::Rose,
+        Self::Desktop,
+    ];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UpdateSpeed {
     /// 500 ms
@@ -222,6 +247,7 @@ pub struct Settings {
     /// Automatically persist every user-settings change to config.ini.
     pub save_config: bool,
     pub theme: ThemeMode,
+    pub color_theme: ColorTheme,
     pub update_speed: UpdateSpeed,
     pub always_on_top: bool,
     /// Length of the visible graph window in seconds.
@@ -349,6 +375,7 @@ impl Default for Settings {
         Self {
             save_config: true,
             theme: ThemeMode::System,
+            color_theme: ColorTheme::Aurora,
             update_speed: UpdateSpeed::Normal,
             always_on_top: false,
             graph_seconds: 60,
@@ -649,6 +676,24 @@ impl crate::i18n::LangChoice {
     }
 }
 
+impl ColorTheme {
+    fn as_cfg(self) -> &'static str {
+        match self {
+            Self::Aurora => "aurora",
+            Self::Ocean => "ocean",
+            Self::Forest => "forest",
+            Self::Amber => "amber",
+            Self::Rose => "rose",
+            Self::Desktop => "desktop",
+        }
+    }
+    fn from_cfg(s: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|theme| theme.as_cfg().eq_ignore_ascii_case(s))
+    }
+}
+
 impl ThemeMode {
     fn as_cfg(self) -> &'static str {
         match self {
@@ -928,6 +973,9 @@ impl Settings {
         s.save_config = b("general", "save_config", s.save_config);
         if let Some(v) = get("general", "theme").and_then(|v| ThemeMode::from_cfg(v)) {
             s.theme = v;
+        }
+        if let Some(v) = get("general", "color_theme").and_then(|v| ColorTheme::from_cfg(v)) {
+            s.color_theme = v;
         }
         if let Some(v) = get("general", "update_speed").and_then(|v| UpdateSpeed::from_cfg(v)) {
             s.update_speed = v;
@@ -1262,6 +1310,7 @@ impl Settings {
             ("language", self.language.as_cfg().to_string()),
             ("custom_name", crate::app_name::sanitize(&self.custom_name)),
             ("theme", self.theme.as_cfg().to_string()),
+            ("color_theme", self.color_theme.as_cfg().to_string()),
             ("update_speed", self.update_speed.as_cfg().to_string()),
             ("always_on_top", self.always_on_top.to_string()),
             ("graph_seconds", self.graph_seconds.to_string()),
@@ -1702,6 +1751,7 @@ text_smoothing=banana
         let path = dir.path().join("sub").join("config.ini");
         let mut s = Settings {
             theme: ThemeMode::Dark,
+            color_theme: ColorTheme::Rose,
             update_speed: UpdateSpeed::High,
             graph_seconds: 120,
             ui_zoom: 1.25,

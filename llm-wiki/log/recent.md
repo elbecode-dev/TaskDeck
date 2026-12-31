@@ -6283,3 +6283,12 @@ history recorded yet.
   done: the chat's dialog-window sizing note (settings/properties windows larger than a
   small viewport) — it changes visible layout and needs the user's eyes; the select-columns
   clamp was the safe part.
+
+## 2026-12-31 - About dialog, color themes
+
+- About is its own dialog (`tm-app/src/about.rs`), opened from a sidebar entry above Settings.
+  Arrow keys walk pages, About, Settings; Settings stays the last stop, which the keyboard code relies on.
+- Color themes are process-global in `tm-ui/src/theme.rs` (`set_color_theme`, `themed`), so every
+  `theme::palette` caller follows. Aurora returns the old palettes unchanged. Desktop reads the
+  KDE accent (`tm-platform/src/desktop_accent.rs`) at startup and when the settings open.
+

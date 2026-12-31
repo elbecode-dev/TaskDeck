@@ -61,6 +61,18 @@ Call it *CyberDeck*, *Control Room* or *Gerald*. Click the little pencil next to
 |:---:|:---:|:---:|
 | <img src="docs/images/en/pencil.webp" width="270" alt="A pencil appears next to the name"> | <img src="docs/images/en/rename.webp" width="270" alt="The rename dialog"> | <img src="docs/images/en/renamed.webp" width="270" alt="The sidebar now says CyberDeck"> |
 
+### 🎨 Pick your mood
+
+Aurora, Ocean, Forest, Amber or Rose, each in dark and light. On KDE Plasma, **Desktop** borrows the accent color you already chose there. And the new **About** window sits right in the sidebar, no scrolling through the settings to find it.
+
+<div align="center">
+<img src="docs/images/en/colors.webp" width="820" alt="Four color themes on the performance page: ocean, amber, rose and a light forest">
+</div>
+
+| Settings → Appearance | Sidebar → About |
+|:---:|:---:|
+| <img src="docs/images/en/themes.webp" width="380" alt="The color theme buttons in the settings"> | <img src="docs/images/en/about.webp" width="380" alt="The About window"> |
+
 ### ☀️ For people who open the curtains
 
 <div align="center">

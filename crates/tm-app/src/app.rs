@@ -370,6 +370,7 @@ pub struct TaskManApp {
     startup_impact_tracker: Option<tm_core::StartupImpactTracker>,
     pub tab: Tab,
     pub show_settings: bool,
+    pub show_about: bool,
     /// F1 shortcut help overlay. Never persisted: it is a transient lookup,
     /// not a state the app should restore into.
     pub show_help: bool,
@@ -903,6 +904,8 @@ impl TaskManApp {
         // Publish the glyph-weight choice BEFORE the first visuals install,
         // so the very first frame already rasterizes at the chosen weight.
         crate::theme::set_text_smoothing(settings.text_smoothing);
+        crate::theme::set_desktop_accent(tm_platform::desktop_accent::accent());
+        crate::theme::set_color_theme(settings.color_theme);
         apply_theme(&cc.egui_ctx, settings.theme);
         if settings.ui_zoom != 1.0 {
             cc.egui_ctx.set_zoom_factor(settings.ui_zoom);
@@ -1005,7 +1008,7 @@ impl TaskManApp {
                     egui::WindowLevel::AlwaysOnTop,
                 ));
         }
-        // Diagnostics: open a dialog right away (TASKMAN_DIALOG=settings|run|end_task|dump)
+        // Diagnostics: open a dialog right away (TASKMAN_DIALOG=settings|about|run|end_task|dump)
         // or select a Performance resource by key (TASKMAN_PERF=<key>) so UI
         // tests can capture them without input automation.
         let open_dialog = std::env::var("TASKMAN_DIALOG").unwrap_or_default();
@@ -1271,6 +1274,7 @@ impl TaskManApp {
             startup_impact_tracker: None,
             tab,
             show_settings,
+            show_about: open_dialog == "about",
             show_help: false,
             run_dialog_open,
             run_dialog_text: String::new(),
@@ -2735,6 +2739,9 @@ impl eframe::App for TaskManApp {
             crate::app_ui::settings_dialog(self, &ctx, &pal);
             self.sync_taskbar_monitor(&ctx);
         }
+        if self.show_about {
+            crate::about::dialog(self, &ctx);
+        }
         if self.run_dialog_open {
             crate::app_ui::run_task_dialog(self, &ctx, &pal);
         }
@@ -3013,6 +3020,7 @@ impl TaskManApp {
     pub fn modal_open(&self) -> bool {
         self.show_help
             || self.show_settings
+            || self.show_about
             || self.run_dialog_open
             || self.rename_dialog.is_some()
             || self.affinity_dialog.is_some()
