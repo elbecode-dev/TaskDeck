@@ -36,7 +36,7 @@
 
   <launchable type="desktop-id">io.github.aufkrawall.Taskman.desktop</launchable>
   <url type="homepage">https://github.com/elbecode-dev/TaskDeck</url>
-  <url type="bugtracker">https://github.com/elbecode-dev/TaskDeck</url>
+  <url type="bugtracker">https://github.com/elbecode-dev/TaskDeck/issues</url>
   <url type="vcs-browser">https://github.com/elbecode-dev/TaskDeck</url>
 
   <provides>
